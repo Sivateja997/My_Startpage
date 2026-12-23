@@ -23,7 +23,7 @@
         <button class="menu-item" onclick="executeMenuAction('edit')">Edit</button>
         <button class="menu-item" onclick="executeMenuAction('image')">Set custom image</button>
         <div class="context-divider"></div>
-        <button class="menu-item" onclick="executeMenuAction('delete')" style="color: #ff5b5b;">Move to Trash</button>
+        <button class="menu-item" onclick="executeMenuAction('delete')" style="color: #ff5b5b;">Remove shortcut</button>
     </div>
     <input type="file" id="shortcut-image-input" accept="image/*" onchange="applyCustomImage(event)">
 
@@ -80,17 +80,24 @@
         </div>
 
         <details id="github-settings">
-            <summary><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub sync <span id="sync-summary">Local only</span></summary>
-            <p>New shortcuts go to <strong>Sivateja997/My_Startpage</strong> on main. Names and full URLs will be visible to anyone who can read the repository and its history.</p>
-            <div id="pending-sites"></div>
-            <form id="github-connect" autocomplete="off">
-                <p>Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained token</a> limited to this repository with Contents read and write access. It stays in memory until reload or disconnect.</p>
-                <input class="panel-input" type="password" id="github-token" aria-label="GitHub token" placeholder="Fine-grained access token" autocomplete="off" required>
-                <button class="btn-save" id="connect-button">Connect</button>
-            </form>
-            <button class="btn-cancel" id="disconnect-button" hidden>Disconnect</button>
-            <button class="btn-save" id="retry-button" hidden>Sync pending</button>
+            <summary><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub sync <span id="sync-summary">This browser</span></summary>
+            <p>Shortcuts save automatically in this browser. Enabling sync publishes names, full addresses and shortcut images to the public repository, including its history.</p>
+            <div id="device-setup">
+                <p>Follow the <a href="https://github.com/Sivateja997/My_Startpage#one-time-owner-setup" target="_blank" rel="noopener noreferrer">one-time owner setup</a>. Approve this browser’s public device ID in your Worker.</p>
+                <label for="device-id">Public device ID</label>
+                <input class="panel-input" id="device-id" readonly onclick="this.select()">
+                <button class="btn-cancel" id="copy-id">Copy ID</button>
+                <label for="sync-endpoint">Your Worker URL</label>
+                <input class="panel-input" id="sync-endpoint" placeholder="https://my-startpage-sync.…workers.dev" type="url" autocomplete="off">
+            </div>
+            <div id="sync-source">
+                <p>Choose which shortcuts to keep for the first sync. This replaces the other list, including the sidebar.</p>
+                <button class="btn-save" id="publish-device">Publish this browser’s shortcuts</button>
+                <button class="btn-cancel" id="use-remote">Use GitHub’s shortcuts</button>
+            </div>
             <p id="sync-status" role="status"></p>
+            <button class="btn-cancel" id="retry-button" hidden>Retry</button>
+            <button class="btn-cancel" id="disconnect-button" hidden>Stop syncing</button>
         </details>
         <div class="setting-row">
             <label class="switch"><input type="checkbox" id="toggle-sidebar" aria-label="Show sidebar" checked onchange="applySettings()"></label>
@@ -178,7 +185,7 @@
         <div class="backup-actions">
             <button class="btn-cancel" onclick="exportData()">Export data.json</button>
             <button class="btn-cancel" onclick="document.getElementById('import-file').click()">Import</button>
-            <button class="btn-cancel" onclick="loadFromGitHubJSON(true)">Reload data.json</button>
+            <button class="btn-cancel" id="reload-defaults" onclick="loadFromGitHubJSON(true)">Reload data.json</button>
             <input type="file" id="import-file" hidden accept=".json" onchange="importData(event)">
         </div>
     </aside>
@@ -192,7 +199,11 @@
             </div>
             <div class="input-group"><label for="new-site-name">Name</label><input type="text" id="new-site-name" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
             <div class="input-group"><label for="new-site-url">URL</label><input type="text" id="new-site-url" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
-            <label id="sync-choice"><input type="checkbox" id="sync-site" checked><span id="sync-label"></span></label>
+            <div class="shortcut-image">
+                <span id="icon-preview"></span>
+                <button type="button" class="btn-cancel" onclick="document.getElementById('shortcut-image-input').click()">Choose image</button>
+                <button type="button" id="clear-image" onclick="setDraftImage('')">Use default</button>
+            </div>
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" onclick="closeAddModal()">Cancel</button>
                 <button type="button" class="btn-save" onclick="saveNewSite()">Save changes</button>

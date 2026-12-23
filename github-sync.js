@@ -1,214 +1,229 @@
-// Only additions explicitly queued from the Add site dialog can be published.
-// Keep the credential out of storage, backups, URLs and repository content.
+// Device enrollment is opt-in. The device signing key stays in IndexedDB.
+// The Worker holds the GitHub App key and accepts signed shortcut requests.
 const githubSync = (() => {
-    const endpoint = 'https://api.github.com/repos/Sivateja997/My_Startpage/contents/data.json';
-    const key = 'My_Startpage:pendingAdditions';
-    const form = document.getElementById('github-connect');
-    const tokenInput = document.getElementById('github-token');
-    const connect = document.getElementById('connect-button');
-    const retry = document.getElementById('retry-button');
-    const disconnect = document.getElementById('disconnect-button');
-    const status = document.getElementById('sync-status');
-    const summary = document.getElementById('sync-summary');
-    const list = document.getElementById('pending-sites');
-    let token = '';
+    const storageKey = 'My_Startpage:sync';
+    const deviceKey = 'My_Startpage:device';
+    const element = id => document.getElementById(id);
+    const summary = element('sync-summary');
+    const status = element('sync-status');
+    const setup = element('device-setup');
+    const source = element('sync-source');
+    const endpoint = element('sync-endpoint');
+    const retry = element('retry-button');
+    const disconnect = element('disconnect-button');
+    const publish = element('publish-device');
+    const download = element('use-remote');
+    const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+        .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    let identity;
+    let timer;
     let busy = false;
-    let pending = [];
-    // Another start-page tab can queue links too. Only publish additions
-    // reviewed here on Connect/Retry or made here while connected.
-    let approved = new Set();
-    function readQueue() {
-        try {
-            const saved = JSON.parse(localStorage.getItem(key) || '[]');
-            if (!Array.isArray(saved)) return;
-            pending = saved.filter(entry =>
-                ['mainShortcuts', 'sbShortcuts'].includes(entry?.list) && typeof entry.url === 'string'
-            ).map(entry => pending.find(old => old.list === entry.list && old.url === entry.url
-                && old.name === entry.name) || entry);
-        } catch { /* A malformed queue must not break local shortcuts. */ }
-    }
-    readQueue();
-    window.addEventListener('storage', event => {
-        if (event.key !== key) return;
-        readQueue();
-        render();
-    });
+    let lastCheck = 0;
 
-    function render() {
-        form.hidden = !!token;
-        connect.disabled = busy || tokenInput.disabled;
-        disconnect.hidden = !token;
-        disconnect.disabled = busy || tokenInput.disabled;
-        retry.hidden = !token || busy || !pending.length;
-        summary.textContent = busy ? 'Syncing…' : pending.length ? pending.length + ' pending' : token ? 'Connected' : 'Local only';
-        connect.textContent = pending.length ? 'Connect & sync ' + pending.length : 'Connect';
-        list.replaceChildren();
-        for (const entry of pending) {
-            const row = document.createElement('div');
-            row.textContent = (entry.name || 'Sidebar') + ' · ' + entry.url;
-            const cancel = document.createElement('button');
-            cancel.textContent = 'Unqueue';
-            cancel.disabled = busy;
-            cancel.onclick = event => {
-                event.stopPropagation();
-                remove(entry.list, entry.url);
-            };
-            row.append(cancel);
-            list.append(row);
-        }
+    function config() {
+        return safeParse(localStorage.getItem(storageKey), null);
     }
 
-    function saveQueue() {
-        try {
-            localStorage.setItem(key, JSON.stringify(pending));
-        } catch {
-            showToast('Sync queue could not be saved. Keep this page open to retry.');
-        }
-        render();
+    function render(message = '') {
+        const state = config();
+        setup.hidden = !!state;
+        source.hidden = !!state && !state.conflict;
+        disconnect.hidden = !state;
+        retry.hidden = !state || !message || !!state.conflict;
+        element('reload-defaults').hidden = !!state;
+        for (const button of [retry, disconnect, publish, download]) button.disabled = busy;
+        summary.textContent = busy ? 'Syncing…' : state?.conflict ? 'Review changes' :
+            state?.pending ? 'Changes pending' : state ? (message ? 'Check sync' : 'Enabled') : 'This browser';
+        status.textContent = message || (state?.conflict ?
+            'GitHub changed too. Choose which list to keep. Export a backup first to keep both.' :
+            state?.pending ? 'Saved here. Will retry automatically.' :
+            state ? 'Shortcut changes sync automatically to GitHub.' : '');
     }
 
-    function remove(list, url) {
-        const index = pending.findIndex(entry => entry.list === list && entry.url === url);
-        if (index < 0) return false;
-        approved.delete(pending[index]);
-        pending.splice(index, 1);
-        saveQueue();
-        return true;
-    }
-
-    function add(list, site) {
-        const entry = { list, name: site.name, url: site.url };
-        pending.push(entry);
-        if (token) approved.add(entry);
-        saveQueue();
-        if (token) sync();
-        else showToast('Saved locally. Connect in Customize → GitHub sync to publish.');
-    }
-
-    async function request(body) {
-        const response = await fetch(endpoint + (body ? '' : '?ref=main'), {
-            method: body ? 'PUT' : 'GET',
-            headers: {
-                Accept: 'application/vnd.github+json',
-                Authorization: 'Bearer ' + token,
-                'Content-Type': 'application/json'
-            },
-            body: body ? JSON.stringify(body) : undefined,
-            credentials: 'omit',
-            cache: 'no-store',
-            redirect: 'error',
-            signal: AbortSignal.timeout(15000)
-        });
-        if (response.status === 409 && body) return null;
-        if (!response.ok) {
-            const reasons = {
-                401: 'Token rejected. Reconnect with a valid token.',
-                403: 'Check Contents write access, branch rules and GitHub rate limits.',
-                404: 'Check repository access and data.json on main.',
-                422: 'GitHub rejected the update. Check the file and branch rules.'
-            };
-            if (response.status === 401) token = '';
-            throw new Error(reasons[response.status] || 'GitHub returned ' + response.status);
-        }
-        return response.json();
-    }
-
-    function encode(data) {
-        const bytes = new TextEncoder().encode(JSON.stringify(data, null, 2) + '\n');
-        let binary = '';
-        for (const byte of bytes) binary += String.fromCharCode(byte);
-        return btoa(binary);
-    }
-
-    async function publish(batch) {
-        // Re-read after a conflicting commit and merge against the new SHA.
-        for (let attempt = 0; attempt < 3; attempt++) {
-            const file = await request();
-            if (!file.sha || file.encoding !== 'base64' || !file.content) {
-                throw new Error('Cannot read data.json. Check its size and format.');
-            }
-            const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
-            const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-            let changed = false;
-            for (const entry of batch) {
-                if (!pending.includes(entry)) continue;
-                const sites = data[entry.list];
-                const url = siteURL(entry.url);
-                if (!Array.isArray(sites) || !url) throw new Error('Invalid shortcut data. Check data.json and queued URLs.');
-                if (sites.some(site => siteURL(site?.url)?.href === url.href)) continue;
-                sites.push(entry.list === 'mainShortcuts'
-                    ? { name: entry.name, url: entry.url, customImg: '' }
-                    : { url: entry.url });
-                changed = true;
-            }
-            if (!changed) return;
-            const result = await request({
-                branch: 'main', sha: file.sha, message: 'Add start page shortcuts', content: encode(data)
+    async function device() {
+        if (identity) return identity;
+        if (!window.isSecureContext || !window.indexedDB) throw new Error('Device setup needs HTTPS and browser storage.');
+        const db = await openDB();
+        let keys = await dbGet(deviceKey);
+        if (!keys) {
+            const generated = await crypto.subtle.generateKey(
+                { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+            // In a race between tabs, keep the first device registered.
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                tx.objectStore(DB_STORE).add(generated, deviceKey);
+                tx.oncomplete = resolve;
+                tx.onabort = () => tx.error?.name === 'ConstraintError' ? resolve() : reject(tx.error);
             });
-            if (result) return;
+            keys = await dbGet(deviceKey);
         }
-        throw new Error('Concurrent updates to data.json. Retry sync.');
+        const id = encode(await crypto.subtle.exportKey('raw', keys.publicKey));
+        identity = { id, privateKey: keys.privateKey };
+        return identity;
     }
 
-    async function sync() {
-        if (busy || !token) return;
-        busy = true;
-        status.textContent = 'Checking data.json…';
-        render();
+    async function showDevice() {
         try {
-            const publishing = approved.size > 0;
-            do {
-                const batch = pending.filter(entry => approved.has(entry));
-                await publish(batch);
-                for (const entry of batch) approved.delete(entry);
-                pending = pending.filter(entry => !batch.includes(entry));
-                saveQueue();
-            } while (pending.some(entry => approved.has(entry)));
-            status.textContent = publishing ? 'Shortcuts synced to main.' : 'Connected for this page session.';
-            showToast(publishing ? 'Saved to GitHub' : 'Connected to GitHub');
-        } catch (error) {
-            status.textContent = error instanceof TypeError ? 'Check your network and retry.' : error.message;
-            showToast(pending.length ? 'Saved locally. Check Customize → GitHub sync.' : 'Could not connect to GitHub');
-            if (!pending.length) token = '';
+            element('device-id').value = (await device()).id;
+        } catch {
+            render('Allow IndexedDB storage on the HTTPS site to register this browser.');
+        }
+    }
+
+    async function request(url, change = {}) {
+        const key = await device();
+        const payload = JSON.stringify({ endpoint: url, time: Date.now(), ...change });
+        const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' },
+            key.privateKey, new TextEncoder().encode(payload));
+        const result = await fetch(url, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device: key.id, signature: encode(signature), payload }),
+            redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(20000)
+        });
+        const data = await result.json();
+        if (!result.ok || !data.sha) {
+            const error = new Error(data.error || 'Sync failed. Check the Worker setup.');
+            error.conflict = result.status === 409;
+            throw error;
+        }
+        return data;
+    }
+
+    function schedule(delay = 500) {
+        clearTimeout(timer);
+        timer = setTimeout(() => run(), delay);
+    }
+
+    // A pending revision survives reloads. Only acknowledge the particular
+    // revision sent, even if the user edits again while a write is in flight.
+    function changed() {
+        const state = config();
+        if (!state) return;
+        state.pending = crypto.randomUUID();
+        localStorage.setItem(storageKey, JSON.stringify(state));
+        render();
+        if (!state.conflict) schedule();
+    }
+
+    // Serialize writes from multiple start-page tabs sharing this device.
+    function run(mode = 'auto') {
+        if (busy) return;
+        if (navigator.locks) return navigator.locks.request(storageKey, () => sync(mode));
+        return sync(mode);
+    }
+
+    async function sync(mode) {
+        const state = config();
+        const choosing = mode !== 'auto';
+        if (!choosing && (!state || state.conflict)) return;
+        const url = state?.url || endpoint.value.trim().toLowerCase().replace(/\/+$/, '') + '/';
+        if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/$/i.test(url)) {
+            return render('Enter the HTTPS workers.dev address from your Cloudflare dashboard.');
+        }
+        if (choosing && !confirm(mode === 'publish'
+            ? 'Replace GitHub shortcuts with ALL shortcuts in this browser? Names, full URLs and custom images become public in Git history.'
+            : 'Replace shortcuts in this browser with GitHub’s list? Future edits, removals and images will be public.')) return;
+        busy = true;
+        render();
+        const revision = shortcutRevision;
+        let errorMessage = '';
+        try {
+            let remote;
+            if (choosing || !state.pending) {
+                remote = await request(url);
+                if (revision !== shortcutRevision || JSON.stringify(state) !== JSON.stringify(config())) {
+                    if (choosing) errorMessage = 'Shortcuts changed during setup. Please choose again.';
+                    return;
+                }
+            }
+            if (mode === 'publish' || (!choosing && state.pending)) {
+                const changes = { mainShortcuts, sbShortcuts };
+                remote = await request(url, { sha: remote?.sha || state.sha, changes });
+                const latest = config();
+                if (state && latest?.url !== state.url) return;
+                const edited = revision !== shortcutRevision || latest?.pending !== state?.pending;
+                localStorage.setItem(storageKey, JSON.stringify({
+                    url, sha: remote.sha, pending: edited ? latest?.pending || crypto.randomUUID() : null
+                }));
+                if (!edited && !choosing) {
+                    const toast = document.querySelector('.toast[data-sync]');
+                    if (toast) toast.textContent = 'Saved to GitHub';
+                }
+            } else {
+                if (!Array.isArray(remote.mainShortcuts) || !Array.isArray(remote.sbShortcuts)) {
+                    throw new Error('The Worker did not return valid shortcut lists.');
+                }
+                if (choosing || state.sha !== remote.sha) {
+                    mainShortcuts = remote.mainShortcuts;
+                    sbShortcuts = remote.sbShortcuts;
+                    sortShortcutsAlphabetically();
+                    renderGrids();
+                    if (!await persistShortcuts(false)) throw new Error('Could not store GitHub shortcuts locally.');
+                    if (state && config()?.url !== state.url) return;
+                    // A local edit can land during the IndexedDB transaction.
+                    const pending = shortcutRevision !== revision + 1 ? crypto.randomUUID() : null;
+                    localStorage.setItem(storageKey, JSON.stringify({ url, sha: remote.sha, pending }));
+                }
+            }
+            lastCheck = Date.now();
+            if (choosing) showToast('Automatic GitHub sync enabled');
+        } catch (err) {
+            errorMessage = err instanceof TypeError ? 'Check your network and Worker address.' : err.message;
+            const latest = config();
+            if (err.conflict && latest) {
+                localStorage.setItem(storageKey, JSON.stringify({ ...latest, conflict: true }));
+                errorMessage = '';
+                showToast('GitHub also changed. Review both lists in Customize → GitHub sync.');
+            } else if (latest?.pending) {
+                const toast = document.querySelector('.toast[data-sync]');
+                if (toast) toast.textContent = 'Saved here. GitHub sync will retry.';
+                schedule(60000);
+            }
         } finally {
             busy = false;
-            render();
+            render(errorMessage);
+            const latest = config();
+            if (!errorMessage && latest?.pending && !latest.conflict) schedule();
         }
     }
 
-    function syncReviewed() {
-        approved = new Set(pending);
-        sync();
-    }
-
-    form.onsubmit = event => {
-        event.preventDefault();
-        if (busy || tokenInput.disabled) return;
-        token = tokenInput.value.trim();
-        tokenInput.value = '';
-        syncReviewed();
+    element('github-settings').ontoggle = event => {
+        if (event.target.open && !config()) showDevice();
     };
+    element('copy-id').onclick = async () => {
+        try {
+            await navigator.clipboard.writeText((await device()).id);
+            showToast('Public device ID copied');
+        } catch { element('device-id').select(); }
+    };
+    publish.onclick = () => run('publish');
+    download.onclick = () => run('download');
+    retry.onclick = () => run();
     disconnect.onclick = () => {
-        token = '';
-        approved.clear();
-        status.textContent = '';
+        if (config()?.pending && !confirm('Stop syncing? Unsent changes will stay in this browser.')) return;
+        clearTimeout(timer);
+        localStorage.removeItem(storageKey);
         render();
+        showDevice();
     };
-    retry.onclick = syncReviewed;
-    window.addEventListener('pagehide', () => {
-        token = '';
-        approved.clear();
-        status.textContent = '';
-        tokenInput.value = '';
+    window.addEventListener('online', () => schedule());
+    window.addEventListener('storage', event => {
+        if (event.key !== storageKey) return;
         render();
+        // Resume an edit even when the tab that made it was closed immediately.
+        if (config()?.pending && !config().conflict) schedule(2000);
     });
-    if (!window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) {
-        tokenInput.disabled = true;
-        tokenInput.placeholder = 'Use HTTPS or localhost to connect';
-    }
-    render();
-    function queued(list, url) {
-        return pending.some(entry => entry.list === list && entry.url === url);
-    }
-    return { add, remove, queued, get connected() { return !!token; } };
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - lastCheck > 60000) schedule();
+    });
+    setInterval(() => {
+        if (!document.hidden && config()) schedule();
+    }, 300000);
+
+    // Called after local storage and IndexedDB have been restored.
+    return {
+        get enabled() { return !!config(); },
+        changed,
+        start() { render(); if (config()) schedule(0); }
+    };
 })();

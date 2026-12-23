@@ -109,11 +109,14 @@ async function dbSet(key, value) {
         return await new Promise((resolve, reject) => {
             const tx = db.transaction(DB_STORE, 'readwrite');
             tx.objectStore(DB_STORE).put(value, key);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
+            tx.oncomplete = () => resolve(true);
+            tx.onabort = () => reject(tx.error);
         });
     } catch (e) {
-        try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch(err){}
+        try {
+            localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+            return true;
+        } catch { return false; }
     }
 }
 
@@ -204,7 +207,8 @@ function showToast(message, undoCallback = null) {
         toast.appendChild(btn);
     }
     container.appendChild(toast);
-    setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4500);
+    setTimeout(() => toast.remove(), 4500);
+    return toast;
 }
 
 // --- 3. CLOCK & WEATHER (RUNS IMMEDIATELY) ---
@@ -450,23 +454,48 @@ async function resetSort() {
     prefs.manualSort = false;
     savePreferences();
     sortShortcutsAlphabetically();
-    await persistShortcuts();
     renderGrids();
-    showToast("Shortcuts sorted alphabetically");
+    if (await persistShortcuts()) showToast("Shortcuts sorted alphabetically");
 }
 
 let shortcutRevision = 0;
-async function persistShortcuts() {
+async function persistShortcuts(publish = true) {
     shortcutRevision++;
-    try { localStorage.setItem('myShortcuts', JSON.stringify(mainShortcuts)); }
-    catch { localStorage.removeItem('myShortcuts'); }
-    try { localStorage.setItem('mySbShortcuts', JSON.stringify(sbShortcuts)); }
-    catch { localStorage.removeItem('mySbShortcuts'); }
-    await Promise.all([dbSet('myShortcuts', mainShortcuts), dbSet('mySbShortcuts', sbShortcuts)]);
+    const cached = [];
+    for (const [key, value] of [['myShortcuts', mainShortcuts], ['mySbShortcuts', sbShortcuts]]) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+            cached.push(true);
+        } catch {
+            localStorage.removeItem(key);
+            cached.push(false);
+        }
+    }
+    const writes = Promise.all([dbSet('myShortcuts', mainShortcuts), dbSet('mySbShortcuts', sbShortcuts)]);
+    // Mark the cached edit before navigation can interrupt the database writes.
+    if (publish && cached.every(Boolean)) githubSync.changed();
+    const stored = await writes;
+    if (stored.some((ok, i) => !ok && !cached[i])) {
+        showToast('Browser storage is full. Export your shortcuts before leaving.');
+        return false;
+    }
+    if (publish && !cached.every(Boolean)) githubSync.changed();
+    return true;
 }
 
-let activeShortcutIndex = null;
-let isEditing = false;
+// Keep already-open start page tabs up to date without triggering new writes.
+window.addEventListener('storage', event => {
+    if (!['myShortcuts', 'mySbShortcuts'].includes(event.key)) return;
+    const list = safeParse(localStorage.getItem(event.key), null);
+    if (!Array.isArray(list)) return;
+    shortcutRevision++;
+    if (event.key === 'myShortcuts') mainShortcuts = list;
+    else sbShortcuts = list;
+    renderGrids();
+});
+
+let activeSite = null;
+let draftImage = null;
 let targetList = 'main';
 const contextMenu = document.getElementById('context-menu');
 let draggedIndex = null;
@@ -498,22 +527,18 @@ function renderList(container, sites, type) {
         const action = document.createElement('button');
         if (main) {
             item.dataset.name = name.toLowerCase();
-            item.oncontextmenu = event => openContextMenu(event, index);
             const label = document.createElement('span');
             label.className = 'shortcut-label';
             label.textContent = name;
             link.append(label);
-            action.className = 'menu-trigger';
-            action.setAttribute('aria-label', 'Options for ' + name);
-            action.append(icon('ellipsis'));
-            action.onclick = item.oncontextmenu;
         } else {
             link.setAttribute('aria-label', name);
-            action.className = 'sb-delete';
-            action.setAttribute('aria-label', 'Remove ' + name);
-            action.append(icon('x'));
-            action.onclick = () => deleteSidebarShortcut(index);
         }
+        item.oncontextmenu = event => openContextMenu(event, site, type);
+        action.className = 'menu-trigger';
+        action.setAttribute('aria-label', 'Options for ' + name);
+        action.append(icon('ellipsis'));
+        action.onclick = item.oncontextmenu;
         item.append(link, action);
         fragment.append(item);
     });
@@ -583,8 +608,7 @@ function toggleMenu(event) {
     if (event) event.stopPropagation();
     const panel = document.getElementById('side-panel');
     panel.inert = !panel.classList.toggle('open');
-    if (panel.inert) document.getElementById('github-token').value = '';
-    else panel.querySelector('.close-btn').focus();
+    if (!panel.inert) panel.querySelector('.close-btn').focus();
 }
 
 function applySettings() {
@@ -711,25 +735,18 @@ function handleDragEnd(e) {
     draggedIndex = null; draggedType = null;
 }
 
-async function deleteSidebarShortcut(index) {
-    const removed = sbShortcuts.splice(index, 1)[0];
-    githubSync.remove('sbShortcuts', removed.url);
-    renderGrids();
-    await persistShortcuts();
-    showToast("Sidebar shortcut removed", async () => {
-        sbShortcuts.splice(index, 0, removed);
-        renderGrids();
-        await persistShortcuts();
-    });
+function sitesFor(type) {
+    return type === 'main' ? mainShortcuts : sbShortcuts;
 }
 
-function openContextMenu(event, index) {
+function openContextMenu(event, site, type) {
     event.preventDefault(); event.stopPropagation();
     document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
     const triggerBtn = event.currentTarget && event.currentTarget.classList && event.currentTarget.classList.contains('menu-trigger') ? event.currentTarget : null;
     if (triggerBtn) triggerBtn.classList.add('active');
 
-    activeShortcutIndex = index;
+    activeSite = site;
+    targetList = type;
     contextMenu.style.display = 'block';
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = event.clientX || bounds.left;
@@ -739,81 +756,96 @@ function openContextMenu(event, index) {
 }
 
 async function executeMenuAction(action) {
-    if (activeShortcutIndex === null) return;
-    const idx = activeShortcutIndex;
-    let sc = mainShortcuts[idx];
+    const sc = activeSite;
+    const type = targetList;
+    const list = sitesFor(type);
+    const idx = list.indexOf(sc);
+    if (idx < 0) return;
     contextMenu.style.display = 'none';
     document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
 
     if (action === 'new-tab') { window.open(sc.url, '_blank'); }
     else if (action === 'new-window') { window.open(sc.url, '_blank', 'height=800,width=1200'); }
     else if (action === 'private') { showToast("Use browser right-click > Open in New Private Window"); }
-    else if (action === 'edit') {
-        isEditing = true; targetList = 'main';
-        document.getElementById('new-site-name').parentElement.hidden = false;
-        document.getElementById('sync-choice').hidden = !githubSync.queued('mainShortcuts', sc.url);
-        document.getElementById('sync-site').checked = true;
-        document.getElementById('sync-label').textContent = 'Keep this updated shortcut in the GitHub queue';
-        document.getElementById('modal-title').innerText = "Edit site";
-        document.getElementById('new-site-name').value = sc.name;
-        document.getElementById('new-site-url').value = sc.url;
-        document.getElementById('add-site-overlay').style.display = 'flex';
-        document.getElementById('new-site-name').focus();
-    }
-    else if (action === 'image') { document.getElementById('shortcut-image-input').click(); }
+    else if (action === 'edit') openAddModal(type, sc);
+    else if (action === 'image') document.getElementById('shortcut-image-input').click();
     else if (action === 'delete') {
-        const removed = mainShortcuts.splice(idx, 1)[0];
-        githubSync.remove('mainShortcuts', removed.url);
+        list.splice(idx, 1);
         renderGrids();
-        await persistShortcuts();
-        showToast(`Moved "${removed.name}" to Trash`, async () => {
-            mainShortcuts.splice(idx, 0, removed);
-            sortShortcutsAlphabetically();
+        if (!await persistShortcuts()) return;
+        showToast(`Removed “${sc.name || sc.url}”`, async () => {
+            const current = sitesFor(type);
+            if (current.some(site => siteURL(site.url)?.href === siteURL(sc.url)?.href)) return;
+            current.splice(idx, 0, sc);
+            if (type === 'main') sortShortcutsAlphabetically();
             renderGrids();
             await persistShortcuts();
         });
     }
 }
 
-function applyCustomImage(event) {
+function setDraftImage(value) {
+    draftImage = value;
+    const preview = document.getElementById('icon-preview');
+    preview.replaceChildren(value ? shortcutIcon({customImg: value}, '') : icon('globe'));
+    document.getElementById('clear-image').hidden = !value;
+}
+
+async function applyCustomImage(event) {
     const file = event.target.files[0];
-    if (file && activeShortcutIndex !== null) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const img = new Image();
-            img.onload = async function() {
-                const canvas = document.createElement('canvas');
-                canvas.width = 128; canvas.height = 128;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, 128, 128);
-                mainShortcuts[activeShortcutIndex].customImg = canvas.toDataURL('image/png');
-                renderGrids();
-                await persistShortcuts();
-                showToast("Custom shortcut icon updated");
-            };
-            img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
+    event.target.value = '';
+    if (!file) return;
+    const site = activeSite;
+    const type = targetList;
+    const inEditor = draftImage !== null;
+    const save = document.querySelector('#add-site-overlay .btn-save');
+    if (inEditor) save.disabled = true;
+    const src = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        const scale = 128 / Math.max(img.naturalWidth, img.naturalHeight);
+        const width = img.naturalWidth * scale;
+        const height = img.naturalHeight * scale;
+        canvas.getContext('2d').drawImage(img, (128 - width) / 2, (128 - height) / 2, width, height);
+        const image = canvas.toDataURL('image/webp', 0.86);
+        if (inEditor) {
+            if (draftImage !== null && activeSite === site) setDraftImage(image);
+        } else if (sitesFor(type).includes(site)) {
+            site.customImg = image;
+            renderGrids();
+            if (await persistShortcuts()) showToast('Shortcut image saved');
+        }
+    } catch {
+        showToast('Could not load that image. Try a different file.');
+    } finally {
+        URL.revokeObjectURL(src);
+        save.disabled = false;
     }
 }
 
-function openAddModal(listType) {
-    isEditing = false; activeShortcutIndex = null; targetList = listType;
-    document.getElementById('modal-title').innerText = listType === 'main' ? "Add site" : "Add to Sidebar";
-    document.getElementById('new-site-name').value = '';
-    document.getElementById('new-site-url').value = '';
-    document.getElementById('new-site-name').parentElement.hidden = listType === 'sidebar';
-    document.getElementById('sync-choice').hidden = false;
-    document.getElementById('sync-site').checked = true;
-    document.getElementById('sync-label').textContent = githubSync.connected
-        ? 'Also publish this shortcut to GitHub (visible to repository readers)'
-        : 'Queue for GitHub. Review and connect in Customize → GitHub sync.';
+function openAddModal(listType, site = null) {
+    targetList = listType;
+    activeSite = site;
+    const main = listType === 'main';
+    const name = document.getElementById('new-site-name');
+    const url = document.getElementById('new-site-url');
+    document.getElementById('modal-title').textContent = site ? 'Edit site' : main ? 'Add site' : 'Add to sidebar';
+    name.value = site?.name || '';
+    name.parentElement.hidden = !main;
+    url.value = site?.url || '';
+    setDraftImage(site?.customImg || '');
     document.getElementById('add-site-overlay').style.display = 'flex';
-    if (listType === 'main') document.getElementById('new-site-name').focus();
-    else document.getElementById('new-site-url').focus();
+    (main ? name : url).focus();
 }
 
-function closeAddModal() { document.getElementById('add-site-overlay').style.display = 'none'; }
+function closeAddModal() {
+    draftImage = null;
+    document.getElementById('add-site-overlay').style.display = 'none';
+}
 
 function handleEnter(e, target) {
     if (e.key === 'Enter') {
@@ -832,104 +864,62 @@ async function saveNewSite() {
     }
     const main = targetList === 'main';
     if (main && !name) return showToast('Enter a name for this shortcut');
-    const list = main ? mainShortcuts : sbShortcuts;
-    if (list.some((site, i) => (!isEditing || i !== activeShortcutIndex) && siteURL(site?.url)?.href === parsed.href)) {
+    const list = sitesFor(targetList);
+    if (draftImage === null || document.querySelector('#add-site-overlay .btn-save').disabled) return;
+    if (activeSite && !list.includes(activeSite)) {
+        return showToast('This shortcut changed in another tab. Reopen it to edit.');
+    }
+    if (list.some(site => site !== activeSite && siteURL(site?.url)?.href === parsed.href)) {
         return showToast('That address is already in this list');
     }
-    const site = main ? { name, url, customImg: '' } : { url };
-    const shouldSync = !document.getElementById('sync-choice').hidden && document.getElementById('sync-site').checked;
-    if (isEditing) {
-        githubSync.remove('mainShortcuts', list[activeShortcutIndex].url);
-        Object.assign(list[activeShortcutIndex], { name, url });
-    } else {
-        list.push(site);
-    }
+    const site = activeSite || {};
+    site.url = url;
+    if (main) site.name = name;
+    if (main || draftImage) site.customImg = draftImage;
+    else delete site.customImg;
+    if (!activeSite) list.push(site);
     if (main) sortShortcutsAlphabetically();
     renderGrids();
     closeAddModal();
-    const saved = persistShortcuts();
-    if (shouldSync) {
-        githubSync.add(main ? 'mainShortcuts' : 'sbShortcuts', site);
-    } else {
-        showToast('Saved on this device');
-    }
-    await saved;
+    if (!await persistShortcuts()) return;
+    if (githubSync.enabled) showToast('Saved locally · Syncing…').dataset.sync = '';
+    else showToast('Saved in this browser');
 }
 
-// --- 9. GITHUB `data.json` SYNC & EXPORT ---
-function simpleHash(str) {
-    let h = 0;
-    for (let i = 0; i < str.length; i++) {
-        h = ((h << 5) - h) + str.charCodeAt(i);
-        h |= 0;
-    }
-    return String(h);
-}
-
-// A static host can lag behind a Contents API write. Remember which URLs
-// came from the repository so background refreshes preserve local edits.
-function mergeAdditions(local, incoming, previous) {
-    const known = new Set(previous);
-    for (const site of local) known.add(siteURL(site?.url)?.href);
-    const merged = [...local];
-    for (const site of incoming) {
-        const href = siteURL(site?.url)?.href;
-        if (href && !known.has(href)) {
-            merged.push(site);
-            known.add(href);
-        }
-    }
-    return merged;
-}
-
+// --- 9. FIRST VISIT, BACKUPS AND RESTORE ---
+// Hosted data.json is a starting point. Existing browser data (including
+// empty lists) wins, even if a Pages deployment is stale.
 async function loadFromGitHubJSON(forceReload = false) {
+    if (githubSync.enabled) return;
+    if (!forceReload && (localMain || localSb || shortcutRevision)) return;
     if (forceReload && !confirm('Replace local shortcuts and preferences with the hosted data.json?')) return;
     const revision = shortcutRevision;
     try {
         const res = await fetch('./data.json', { cache: 'no-cache' });
         if (!res.ok) throw new Error('Could not load data.json');
-        const rawText = await res.text();
-        const currentHash = simpleHash(rawText);
-        const lastHash = localStorage.getItem('lastGitHubJsonHash');
-        const previous = safeParse(localStorage.getItem('repoUrls'), {});
-        if (!forceReload && lastHash === currentHash && previous.main) return;
-
-        const data = JSON.parse(rawText);
+        const data = await res.json();
+        if (revision !== shortcutRevision || githubSync.enabled) return;
         if (!Array.isArray(data.mainShortcuts) || !Array.isArray(data.sbShortcuts)) {
             throw new Error('Invalid shortcuts in data.json');
         }
-        const urls = sites => sites.map(site => siteURL(site?.url)?.href);
-        localStorage.setItem('repoUrls', JSON.stringify({
-            main: urls(data.mainShortcuts), sidebar: urls(data.sbShortcuts)
-        }));
-        if (!forceReload && lastHash === currentHash) return;
-
-        const fresh = !lastHash && !localMain && !localSb && !shortcutRevision;
-        if ((forceReload || fresh) && revision === shortcutRevision) {
-            mainShortcuts = data.mainShortcuts;
-            sbShortcuts = data.sbShortcuts;
-            if (data.prefs) {
-                prefs = { ...prefs, ...data.prefs };
-                savePreferences();
-                updateClock();
-            }
-            if (data.weatherPrefs) {
-                weatherPrefs = { ...weatherPrefs, ...data.weatherPrefs };
-                localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
-            }
-            if (data.wallpaper && data.wallpaper !== 'none') await dbSet('myWallpaper', data.wallpaper);
-            syncToggles();
-            fetchWeather();
-            updateUI();
-        } else {
-            mainShortcuts = mergeAdditions(mainShortcuts, data.mainShortcuts, previous.main);
-            sbShortcuts = mergeAdditions(sbShortcuts, data.sbShortcuts, previous.sidebar);
+        mainShortcuts = data.mainShortcuts;
+        sbShortcuts = data.sbShortcuts;
+        if (data.prefs) {
+            prefs = { ...prefs, ...data.prefs };
+            savePreferences();
+            updateClock();
         }
+        if (data.weatherPrefs) {
+            weatherPrefs = { ...weatherPrefs, ...data.weatherPrefs };
+            localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
+        }
+        if (data.wallpaper && data.wallpaper !== 'none') await dbSet('myWallpaper', data.wallpaper);
+        syncToggles();
+        fetchWeather();
+        updateUI();
         sortShortcutsAlphabetically();
         renderGrids();
-        await persistShortcuts();
-        localStorage.setItem('lastGitHubJsonHash', currentHash);
-        if (forceReload) showToast('Reloaded hosted data.json');
+        if (await persistShortcuts(false) && forceReload) showToast('Reloaded hosted data.json');
     } catch {
         if (forceReload) showToast('Could not load data.json. Check the file and connection.');
     }
@@ -956,6 +946,7 @@ async function exportData() {
 async function importData(event) {
     const file = event.target.files[0];
     if (!file) return;
+    if (githubSync.enabled && !confirm('Import and publish these shortcuts and images to public GitHub history?')) return;
     const reader = new FileReader();
     reader.onload = async function(e) {
         try {
@@ -969,8 +960,7 @@ async function importData(event) {
             if (Array.isArray(data.mainShortcuts)) mainShortcuts = data.mainShortcuts;
             if (Array.isArray(data.sbShortcuts)) sbShortcuts = data.sbShortcuts;
             if (data.wallpaper) await dbSet('myWallpaper', data.wallpaper);
-            await persistShortcuts();
-            window.location.reload();
+            if (await persistShortcuts()) window.location.reload();
         } catch(err) { showToast("Invalid JSON file"); }
     };
     reader.readAsText(file);
@@ -1035,4 +1025,5 @@ updateUI();
         renderGrids();
     }
     await loadFromGitHubJSON();
+    githubSync.start();
 })();
