@@ -259,9 +259,49 @@ details[open] summary::after { content: '−'; }
 #github-settings button { margin-top: 8px; }
 #github-settings label { display: block; margin: 14px 0 6px; font-size: 13px; }
 #sync-status { min-height: 1em; }
-.shortcut-image { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
-#icon-preview > * { display: block; width: 32px; height: 32px; object-fit: contain; }
-#clear-image { font-size: 12px; color: var(--accent); }
+
+/* Shortcut editor */
+#add-site-overlay .add-site-modal { width: min(426px, 94%); padding: clamp(16px, 5vw, 26px); }
+#modal-title { margin-right: auto; margin-left: 12px; }
+#icon-preview > * { display: block; width: 30px; height: 30px; object-fit: contain; }
+.logo-picker { margin-top: 20px; }
+.logo-toolbar, .logo-filters, #upload-image, #site-logos { display: flex; align-items: center; gap: 8px; }
+.logo-toolbar { justify-content: space-between; font-size: 13px; color: var(--muted); }
+.logo-toolbar button { min-height: 32px; }
+.logo-filters { gap: 18px; }
+.logo-filters button { font-weight: 550; border-bottom: 2px solid transparent; }
+.logo-filters button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+#find-logos { color: var(--accent); font-size: 12px; }
+#find-logos:disabled { color: var(--muted); cursor: default; }
+#lookup-status:not(:empty) { display: block; margin: 8px 0 0; }
+#site-logos { margin-top: 10px; }
+#site-logos button { flex: 1; }
+.logo-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 7px;
+    margin: 12px 0 6px;
+}
+.logo-option {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: #ffffff09;
+    color: white;
+}
+.logo-option:is(:hover,:focus-visible) { color: white; background: #ffffff18; }
+.logo-option:focus-visible { outline-offset: 0; }
+.logo-option[aria-pressed=true] { background: #ffd3b818; border-color: var(--accent); }
+.logo-option > * { width: 23px; height: 23px; object-fit: contain; }
+#clear-image { color: var(--accent); }
+#upload-image svg { width: 16px; height: 16px; }
+#add-site-overlay .modal-actions { margin-top: 16px; }
+@media (max-width: 370px) {
+    .logo-grid { gap: 4px; }
+    .logo-option { height: 40px; }
+}
 @media (hover: none) {
     .menu-trigger { opacity: .8; }
 }

@@ -179,6 +179,9 @@ const ICONS = {
     '1tamilmv.tf': 'popcorn', '1tamilmv.style': 'popcorn', 'walmart.com': 'walmart',
     'web.whatsapp.com': 'whatsapp', 'yts.mx': 'ticket', 'yts.gg': 'ticket',
     'youtube.com': 'youtube', 'music.youtube.com': 'youtubemusic', 'messenger.com': 'messenger',
+    'hibid.com': 'gavel', 'instagram.com': 'instagram', 'x.com': 'x',
+    'reddit.com': 'reddit', 'twitch.tv': 'twitch', 'discord.com': 'discord',
+    'paypal.com': 'paypal', 'linkedin.com': 'linkedin',
     'open.spotify.com': 'spotify', 'github.com': 'github', 'google.com': 'google'
 };
 
@@ -431,6 +434,7 @@ function siteURL(value) {
 }
 
 function shortcutIcon(site, domain) {
+    if (typeof site.customImg === 'string' && site.customImg.startsWith('logo:')) return bundledLogo(site.customImg);
     if (!site.customImg && prefs.svgIcons) return icon(ICONS[domain] || 'globe');
     const img = new Image();
     img.alt = '';
@@ -785,12 +789,148 @@ async function executeMenuAction(action) {
     }
 }
 
+// Reuse the bundled SVG symbols. Save the selection as a short identifier
+// in customImg so the same choice works in backups, GitHub and offline.
+const BRANDS = {
+    google: ['Google', '#6ea8ff'], youtube: ['YouTube', '#ff4040'],
+    github: ['GitHub', '#ffffff'], gmail: ['Gmail', '#ff6961'],
+    amazon: ['Amazon', '#ffae42'], spotify: ['Spotify', '#1ed760'],
+    netflix: ['Netflix', '#ff3843'], facebook: ['Facebook', '#529dff'],
+    whatsapp: ['WhatsApp', '#42de80'], instagram: ['Instagram', '#ff73a5'],
+    x: ['X', '#ffffff'], reddit: ['Reddit', '#ff6a36'],
+    discord: ['Discord', '#919aff'], twitch: ['Twitch', '#b17aff'],
+    linkedin: ['LinkedIn', '#5cb5fa'], paypal: ['PayPal', '#53b9ff'],
+    microsoftoutlook: ['Outlook', '#58b4ff'], messenger: ['Messenger', '#948cff'],
+    appletv: ['Apple TV', '#ffffff'], disney: ['Disney+', '#78deef'],
+    hulu: ['Hulu', '#1ce783'], max: ['Max', '#94abff'],
+    youtubemusic: ['YouTube Music', '#ff4949'], walmart: ['Walmart', '#ffc220']
+};
+const SYMBOLS = {
+    globe: 'Globe', 'map-pin': 'Location', 'mountain-snow': 'Mountains',
+    'car-front': 'Car', gavel: 'Auction', 'badge-check': 'Verified',
+    'chart-candlestick': 'Trading', zap: 'Energy', flame: 'Fire',
+    droplet: 'Water', sprout: 'Plant', cat: 'Cat',
+    clapperboard: 'Cinema', film: 'Film', projector: 'Projector',
+    ticket: 'Ticket', popcorn: 'Popcorn', image: 'Photo',
+    cloud: 'Cloud', sun: 'Sun', moon: 'Moon', magnet: 'Magnet',
+    'hard-drive-download': 'Downloads', 'lock-keyhole': 'Lock'
+};
+
+function bundledLogo(value) {
+    const [, style, name] = value.split(':');
+    if (!Object.hasOwn(BRANDS, name) && !Object.hasOwn(SYMBOLS, name)) return icon('globe');
+    const svg = icon(name);
+    if (style === 'color') svg.style.color = BRANDS[name]?.[1] || 'var(--accent)';
+    else svg.style.color = style === 'peach' ? 'var(--accent)' : 'white';
+    return svg;
+}
+
+const logoGrid = document.getElementById('logo-options');
+const siteLogos = document.getElementById('site-logos');
+const findLogos = document.getElementById('find-logos');
+const lookupStatus = document.getElementById('lookup-status');
+const addressField = document.getElementById('new-site-url');
+let logoHost = '';
+let lookupVersion = 0;
+
+function logoButton(value, label, artwork) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'logo-option';
+    button.dataset.logo = value;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', draftImage === value);
+    button.append(artwork);
+    button.onclick = () => setDraftImage(value);
+    return button;
+}
+
+function renderLogoGrid(group) {
+    for (const button of document.querySelectorAll('.logo-filters button')) {
+        button.setAttribute('aria-pressed', button.dataset.group === group);
+    }
+    const brands = group === 'brands';
+    const options = brands ? BRANDS : SYMBOLS;
+    logoGrid.replaceChildren(...Object.keys(options).map(name => {
+        const value = 'logo:' + (brands ? 'color:' : 'white:') + name;
+        return logoButton(value, brands ? BRANDS[name][0] : SYMBOLS[name], bundledLogo(value));
+    }));
+}
+
+function updateLogoHost() {
+    const value = addressField.value.trim();
+    const url = siteURL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+    const host = url?.hostname || '';
+    if (host === logoHost) return;
+    logoHost = host;
+    lookupVersion++;
+    lookupStatus.textContent = '';
+    siteLogos.replaceChildren();
+    const name = ICONS[host.replace(/^www\./, '')];
+    if (Object.hasOwn(BRANDS, name) || Object.hasOwn(SYMBOLS, name)) {
+        const title = BRANDS[name]?.[0] || SYMBOLS[name];
+        // Offer two additional treatments of the site's mark, distinct from the grid.
+        const styles = BRANDS[name] && BRANDS[name][1] !== '#ffffff' ? ['white', 'peach'] : ['peach'];
+        for (const style of styles) {
+            const logo = 'logo:' + style + ':' + name;
+            siteLogos.append(logoButton(logo, title + ' · ' + style, bundledLogo(logo)));
+        }
+    }
+    siteLogos.hidden = !siteLogos.childElementCount;
+    findLogos.disabled = !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) || /\.(local|localhost|internal)$/i.test(host);
+    refreshLogoPreview();
+}
+
+function refreshLogoPreview() {
+    const domain = logoHost.replace(/^www\./, '');
+    const preview = draftImage ? shortcutIcon({customImg: draftImage}, domain) : icon(ICONS[domain] || 'globe');
+    document.getElementById('icon-preview').replaceChildren(preview);
+    document.getElementById('clear-image').hidden = !draftImage;
+    for (const button of document.querySelectorAll('.logo-option')) {
+        button.setAttribute('aria-pressed', button.dataset.logo === draftImage);
+    }
+}
+
 function setDraftImage(value) {
     draftImage = value;
-    const preview = document.getElementById('icon-preview');
-    preview.replaceChildren(value ? shortcutIcon({customImg: value}, '') : icon('globe'));
-    document.getElementById('clear-image').hidden = !value;
+    refreshLogoPreview();
 }
+
+for (const button of document.querySelectorAll('.logo-filters button')) {
+    button.onclick = () => renderLogoGrid(button.dataset.group);
+}
+addressField.addEventListener('input', updateLogoHost);
+
+// Do not make network requests while the user types. Only send the hostname,
+// never the pasted path, query string or fragment. Ignore late results.
+findLogos.onclick = async () => {
+    const version = ++lookupVersion;
+    findLogos.disabled = true;
+    lookupStatus.textContent = 'Looking for site logos…';
+    const sources = [
+        ['Site icon', 'https://' + logoHost + '/favicon.ico'],
+        ['Touch icon', 'https://' + logoHost + '/apple-touch-icon.png'],
+        ['Google favicon', 'https://www.google.com/s2/favicons?domain=' + logoHost + '&sz=128']
+    ];
+    let found = 0;
+    await Promise.all(sources.map(async ([label, src]) => {
+        const image = new Image();
+        image.alt = '';
+        image.referrerPolicy = 'no-referrer';
+        image.src = src;
+        const timeout = setTimeout(() => image.removeAttribute('src'), 8000);
+        try { await image.decode(); } catch { return; }
+        finally { clearTimeout(timeout); }
+        if (version !== lookupVersion || image.naturalWidth < 8) return;
+        siteLogos.append(logoButton(src, label, image));
+        siteLogos.hidden = false;
+        found++;
+    }));
+    if (version !== lookupVersion) return;
+    findLogos.disabled = !!found;
+    lookupStatus.textContent = found ? '' : 'No site logos found. Pick a built-in logo or upload an image.';
+};
 
 async function applyCustomImage(event) {
     const file = event.target.files[0];
@@ -838,12 +978,17 @@ function openAddModal(listType, site = null) {
     name.value = site?.name || '';
     name.parentElement.hidden = !main;
     url.value = site?.url || '';
-    setDraftImage(site?.customImg || '');
+    draftImage = site?.customImg || '';
+    logoHost = null;
+    updateLogoHost();
+    const chosen = draftImage.startsWith('logo:') ? draftImage.split(':')[2] : null;
+    renderLogoGrid(Object.hasOwn(SYMBOLS, chosen) ? 'symbols' : 'brands');
     document.getElementById('add-site-overlay').style.display = 'flex';
     (main ? name : url).focus();
 }
 
 function closeAddModal() {
+    lookupVersion++;
     draftImage = null;
     document.getElementById('add-site-overlay').style.display = 'none';
 }

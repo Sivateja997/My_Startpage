@@ -190,10 +190,76 @@ class StartpageTest(unittest.TestCase):
         self.assertFalse(self.requests)
         other.close()
 
+    def test_logo_selection_preview_cancel_and_sync(self):
+        page = self.page
+        self.enable("use-remote")
+        page.click(".add-site")
+        page.fill("#new-site-name", "Video")
+        page.fill("#new-site-url", "youtube.com/feed")
+        expect(page.locator("#site-logos")).to_be_visible()
+        expect(page.locator("#logo-options button")).to_have_count(24)
+        page.get_by_role("button", name="YouTube", exact=True).click()
+        expect(page.locator("#icon-preview use")).to_have_attribute("href", "#i-youtube")
+        page.click("#add-site-overlay .btn-save")
+        self.synced()
+        site = next(s for s in self.remote["mainShortcuts"] if s["name"] == "Video")
+        self.assertEqual(site["customImg"], "logo:color:youtube")
+        page.reload()
+        expect(page.locator("[data-name=video] a use")).to_have_attribute("href", "#i-youtube")
+        self.menu("Video", "Edit")
+        expect(page.locator("#logo-options [aria-pressed=true]")).to_have_attribute("aria-label", "YouTube")
+        page.click('[data-group="symbols"]')
+        page.get_by_role("button", name="Cinema", exact=True).click()
+        expect(page.locator("#icon-preview use")).to_have_attribute("href", "#i-clapperboard")
+        page.click("#add-site-overlay .btn-cancel")
+        expect(page.locator("[data-name=video] a use")).to_have_attribute("href", "#i-youtube")
+        self.menu("Video", "Edit")
+        page.click("#clear-image")
+        page.click("#add-site-overlay .btn-save")
+        self.synced()
+        self.assertEqual(next(s for s in self.remote["mainShortcuts"] if s["name"] == "Video")["customImg"], "")
+
+    def test_site_logos_and_sidebar_icons(self):
+        page = self.page
+        page.set_viewport_size(dict(width=320, height=640))
+        lookups = []
+        def lookup(route):
+            lookups.append(route.request.url)
+            if route.request.url.endswith("/apple-touch-icon.png"):
+                route.fulfill(path=ROOT / "assets/blue-hour.webp", content_type="image/webp")
+            else:
+                route.abort()
+        page.route("https://logos.example/**", lookup)
+        page.route("https://www.google.com/s2/**", lookup)
+        page.click(".add-site")
+        page.fill("#new-site-name", "Demo")
+        page.fill("#new-site-url", "https://logos.example/private?key=hidden#test")
+        self.assertFalse(lookups)
+        page.click("#find-logos")
+        page.get_by_role("button", name="Touch icon", exact=True).click()
+        self.assertTrue(all("private" not in url and "hidden" not in url for url in lookups))
+        expect(page.locator("#icon-preview img")).to_have_attribute("src", "https://logos.example/apple-touch-icon.png")
+        self.assertTrue(page.locator("#add-site-overlay .add-site-modal").evaluate("el => el.scrollWidth === el.clientWidth"))
+        page.click("#add-site-overlay .btn-save")
+        page.reload()
+        expect(page.locator("[data-name=demo] img")).to_be_visible()
+
+        page.set_viewport_size(dict(width=1280, height=800))
+        page.hover("#sb-hitbox")
+        page.click(".sb-add")
+        page.fill("#new-site-url", "offline.example")
+        page.click("#find-logos")
+        expect(page.locator("#lookup-status")).to_contain_text("No site logos")
+        page.click('[data-group="symbols"]')
+        page.get_by_role("button", name="Auction", exact=True).click()
+        page.click("#add-site-overlay .btn-save")
+        page.reload()
+        expect(page.locator('.sb-icon[title="offline.example"] use')).to_have_attribute("href", "#i-gavel")
+
     def test_automatic_add_edit_image_remove_undo(self):
-        self.add("Hibid", "hibid.com")
+        self.add("Test auction", "auction.example")
         self.enable()
-        self.assertTrue(any(s["name"] == "Hibid" for s in self.remote["mainShortcuts"]))
+        self.assertTrue(any(s["name"] == "Test auction" for s in self.remote["mainShortcuts"]))
         page = self.page
         page.reload()
         page.wait_for_function("document.querySelector('#sync-summary').textContent === 'Enabled'")
@@ -269,7 +335,7 @@ class StartpageTest(unittest.TestCase):
 
     def test_controls_and_layout(self):
         page = self.page
-        expect(page.locator(".shortcut-label")).to_have_count(29)
+        expect(page.locator(".shortcut-label")).to_have_count(len(self.remote["mainShortcuts"]))
         expect(page.locator("#search-form, #search-input, #engine-btn")).to_have_count(0)
         for width, height in [(1440, 900), (1280, 720), (720, 900), (390, 844), (320, 640)]:
             page.set_viewport_size(dict(width=width, height=height))
