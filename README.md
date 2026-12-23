@@ -1,6 +1,10 @@
 # My Startpage
 
-[Open the start page](https://sivateja997.github.io/My_Startpage/) and choose **Add site**. Right-click a shortcut or open its **…** menu to edit the address, set an image, or remove it. The sidebar has the same menu. Use **Choose image** in the editor to preview an icon or **Use default** to reset it. Drag to reorder. Removed shortcuts have an **Undo** action.
+[Open the start page](https://sivateja997.github.io/My_Startpage/) and choose **Add site**. Right-click a shortcut or open its **…** menu to edit the address, set an image, or remove it. The sidebar has the same menu. In the editor, pick a built-in **Logo** or **Icon**, **Upload image**, or **Use default**. The preview updates immediately. Select **Save changes** to apply it.
+
+For more choices, enter a website address and select **Find site logos**. This checks the website’s favicon and touch icon and asks Google for a favicon using the hostname only. Online icons are saved as links. Built-in choices and uploads work offline.
+
+Drag to reorder. Removed shortcuts have an **Undo** action.
 
 Changes save automatically in this browser, including across tabs and reloads. No account is required for local saves. **Customize → Export data.json** makes a backup before you clear site data or switch browsers.
 
