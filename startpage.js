@@ -146,7 +146,6 @@ let prefs = {
     manualSort: false,
     svgIcons: true,
     use24h: false,
-    searchEngine: 'google',
     ...safeParse(localStorage.getItem('myPrefs'), {})
 };
 
@@ -163,14 +162,6 @@ let mainShortcuts = (Array.isArray(localMain)) ? localMain : [...DEFAULT_MAIN_SH
 
 let localSb = safeParse(localStorage.getItem('mySbShortcuts'), null);
 let sbShortcuts = (Array.isArray(localSb)) ? localSb : [...DEFAULT_SB_SHORTCUTS];
-
-const SEARCH_ENGINES = {
-    google: { label: 'G', name: 'Google', url: 'https://www.google.com/search?q=' },
-    ddg: { label: 'DDG', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
-    youtube: { label: 'YT', name: 'YouTube', url: 'https://www.youtube.com/results?search_query=' },
-    github: { label: 'GH', name: 'GitHub', url: 'https://github.com/search?q=' },
-    perplexity: { label: 'AI', name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=' }
-};
 
 const ICONS = {
     '1337x.to': 'magnet', 'amazon.com': 'amazon', 'tv.apple.com': 'appletv',
@@ -539,7 +530,6 @@ function renderList(container, sites, type) {
 function renderGrids() {
     renderList(document.getElementById('shortcut-grid'), mainShortcuts, 'main');
     renderList(document.getElementById('left-sidebar'), sbShortcuts, 'sidebar');
-    filterShortcutsLive(document.getElementById('search-input').value);
 }
 
 // --- 6. UI CONTROLS & SETTINGS ---
@@ -555,8 +545,6 @@ function syncToggles() {
     document.getElementById('wp-blur').value = prefs.wpBlur || 0;
     document.getElementById('wp-dim').value = (prefs.wpDim !== undefined) ? prefs.wpDim : 14;
     document.getElementById('unsplash-key').value = prefs.unsplashKey || '';
-    const eng = SEARCH_ENGINES[prefs.searchEngine] || SEARCH_ENGINES.google;
-    displayEngine(eng);
     updateLockButtonUI();
 }
 
@@ -634,7 +622,7 @@ function setCustomWallpaper(event) {
     }
 }
 
-// --- 7. WEATHER & SEARCH ACTIONS ---
+// --- 7. WEATHER ACTIONS ---
 function toggleWeatherMenu(e) {
     e.stopPropagation();
     const dropdown = document.getElementById('weather-dropdown');
@@ -681,75 +669,6 @@ async function saveWeatherLocation() {
             } else { showToast("Location not found"); }
         } catch (e) { showToast("Error connecting to weather service"); }
     }
-}
-
-function toggleEngineMenu(e) {
-    e.stopPropagation();
-    const menu = document.getElementById('engine-dropdown');
-    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
-    document.getElementById('engine-btn').setAttribute('aria-expanded', menu.style.display === 'block');
-}
-
-function displayEngine(engine) {
-    const label = document.getElementById('engine-label');
-    label.replaceChildren(engine === SEARCH_ENGINES.google ? icon('google') : engine.label);
-    label.parentElement.title = engine.name;
-}
-
-function setSearchEngine(key) {
-    prefs.searchEngine = key;
-    savePreferences();
-    displayEngine(SEARCH_ENGINES[key]);
-    document.getElementById('engine-dropdown').style.display = 'none';
-    document.getElementById('engine-btn').setAttribute('aria-expanded', 'false');
-    document.getElementById('search-input').focus();
-}
-
-function filterShortcutsLive(query) {
-    const q = String(query || '').trim().toLowerCase();
-    const cards = document.querySelectorAll('#shortcut-grid .shortcut-wrapper[data-name]');
-    cards.forEach(card => {
-        if (!q || q.startsWith('!')) {
-            card.classList.remove('dimmed', 'search-match');
-        } else if (card.dataset.name.includes(q)) {
-            card.classList.add('search-match');
-            card.classList.remove('dimmed');
-        } else {
-            card.classList.add('dimmed');
-            card.classList.remove('search-match');
-        }
-    });
-}
-
-function handleSearchKeydown(e) {
-    if (e.altKey && e.key === 'Enter') {
-        const match = document.querySelector('#shortcut-grid .shortcut-wrapper.search-match a');
-        if (match) { e.preventDefault(); window.location.href = match.href; }
-    }
-}
-
-function handleSearchSubmit(e) {
-    e.preventDefault();
-    let raw = document.getElementById('search-input').value.trim();
-    if (!raw) return;
-
-    let engineUrl = (SEARCH_ENGINES[prefs.searchEngine] || SEARCH_ENGINES.google).url;
-    const bangs = {
-        '!g ': SEARCH_ENGINES.google.url,
-        '!ddg ': SEARCH_ENGINES.ddg.url,
-        '!yt ': SEARCH_ENGINES.youtube.url,
-        '!gh ': SEARCH_ENGINES.github.url,
-        '!ai ': SEARCH_ENGINES.perplexity.url
-    };
-
-    for (const [prefix, url] of Object.entries(bangs)) {
-        if (raw.toLowerCase().startsWith(prefix)) {
-            engineUrl = url;
-            raw = raw.slice(prefix.length).trim();
-            break;
-        }
-    }
-    window.location.href = engineUrl + encodeURIComponent(raw);
 }
 
 // --- 8. DRAG-AND-DROP & SHORTCUT CRUD ---
@@ -926,7 +845,6 @@ async function saveNewSite() {
         list.push(site);
     }
     if (main) sortShortcutsAlphabetically();
-    document.getElementById('search-input').value = '';
     renderGrids();
     closeAddModal();
     const saved = persistShortcuts();
@@ -1060,18 +978,11 @@ async function importData(event) {
 
 // --- 10. GLOBAL LISTENERS & INSTANT BOOTSTRAP ---
 window.addEventListener('keydown', function(e) {
-    const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-    if (e.key === '/' && activeTag !== 'input' && activeTag !== 'textarea') {
-        e.preventDefault();
-        if (document.body.classList.contains('zen-mode')) toggleZenMode();
-        document.getElementById('search-input').focus();
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
         contextMenu.style.display = 'none';
         document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
         document.getElementById('weather-dropdown').style.display = 'none';
         document.getElementById('weather-menu-btn').setAttribute('aria-expanded', 'false');
-        document.getElementById('engine-dropdown').style.display = 'none';
-        document.getElementById('engine-btn').setAttribute('aria-expanded', 'false');
         if (!document.getElementById('side-panel').inert) toggleMenu();
         closeAddModal();
         closeWeatherLocModal();
@@ -1084,10 +995,6 @@ window.onclick = function(event) {
     if (!event.target.closest('#weather-widget')) {
         document.getElementById('weather-dropdown').style.display = 'none';
         document.getElementById('weather-menu-btn').setAttribute('aria-expanded', 'false');
-    }
-    if (!event.target.closest('.search-container')) {
-        document.getElementById('engine-dropdown').style.display = 'none';
-        document.getElementById('engine-btn').setAttribute('aria-expanded', 'false');
     }
     const sidePanel = document.getElementById('side-panel');
     if (sidePanel.classList.contains('open') && !event.target.closest('#side-panel') && !event.target.closest('.customize-btn')) {

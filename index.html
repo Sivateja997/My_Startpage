@@ -58,22 +58,6 @@
     </header>
 
     <main id="main-content">
-        <div class="search-container">
-            <form id="search-form" onsubmit="handleSearchSubmit(event)">
-                <button aria-label="Search" class="submit-search"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
-                <input type="text" id="search-input" placeholder="Search the web or shortcuts" aria-label="Search the web or shortcuts" autofocus autocomplete="off" oninput="filterShortcutsLive(this.value)" onkeydown="handleSearchKeydown(event)">
-                <button type="button" id="engine-btn" onclick="toggleEngineMenu(event)" aria-label="Choose search engine" aria-expanded="false">
-                    <span id="engine-label"></span><svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
-                </button>
-            </form>
-            <div class="engine-dropdown" id="engine-dropdown">
-                <button onclick="setSearchEngine('google')"><span>Google</span><small>!g</small></button>
-                <button onclick="setSearchEngine('ddg')"><span>DuckDuckGo</span><small>!ddg</small></button>
-                <button onclick="setSearchEngine('youtube')"><span>YouTube</span><small>!yt</small></button>
-                <button onclick="setSearchEngine('github')"><span>GitHub</span><small>!gh</small></button>
-                <button onclick="setSearchEngine('perplexity')"><span>Perplexity AI</span><small>!ai</small></button>
-            </div>
-        </div>
         <div class="grid" id="shortcut-grid"></div>
     </main>
 
@@ -304,8 +288,6 @@
   <path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07" /></symbol>
         <symbol id="i-map-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
   <circle cx="12" cy="10" r="3" /></symbol>
-        <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" />
-  <path d="m21 21-4.3-4.3" /></symbol>
         <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" />
   <path d="M12 5v14" /></symbol>

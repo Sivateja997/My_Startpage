@@ -159,15 +159,15 @@ class StartpageTest(unittest.TestCase):
     def test_controls_and_layout(self):
         page = self.page
         expect(page.locator(".shortcut-label")).to_have_count(29)
-        for width, height in [(1440, 900), (1280, 720), (390, 844), (320, 640)]:
+        expect(page.locator("#search-form, #search-input, #engine-btn")).to_have_count(0)
+        for width, height in [(1440, 900), (1280, 720), (720, 900), (390, 844), (320, 640)]:
             page.set_viewport_size(dict(width=width, height=height))
+            size = "26px" if width <= 580 else "38px"
+            expect(page.locator("#time-h")).to_have_css("font-size", size)
+            expect(page.locator("#w-temp")).to_have_css("font-size", size)
             self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
             if width >= 1280:
                 self.assertLessEqual(page.evaluate("document.body.scrollHeight"), height)
-        page.fill("#search-input", "Netflix")
-        expect(page.locator(".search-match")).to_have_count(1)
-        page.fill("#search-input", "")
-        expect(page.locator(".dimmed")).to_have_count(0)
         page.click("#zen-mode-btn")
         expect(page.locator("main")).to_be_hidden()
         page.click("#zen-mode-btn")

@@ -2,7 +2,7 @@
 
 Serve the repository as a static site. For local use, run `python3 -m http.server 3000 --bind 127.0.0.1` in the repository root and open localhost on port 3000. No build step is needed. Deploy `index.html`, `style.css`, both JavaScript files, `data.json`, and the `assets/` directory together.
 
-Press **/** to search, **Alt+Enter** to open the first matching shortcut, or **Escape** to close menus. Right-click a shortcut or use its menu to edit it. Drag to reorder.
+Press **Escape** to close menus. Right-click a shortcut or use its menu to edit it. Drag to reorder.
 
 ## Add shortcuts to GitHub
 
