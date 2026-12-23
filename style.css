@@ -103,7 +103,7 @@ main {
 }
 .shortcut-label { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-box:hover > :first-child, .sb-icon:hover > :first-child { transform: translateY(-3px); }
-.menu-trigger, .sb-delete {
+.menu-trigger {
     position: absolute;
     top: -7px;
     right: 1px;
@@ -143,8 +143,8 @@ footer > div { gap: 26px; }
 .sidebar-hitbox:hover + .left-sidebar, .left-sidebar:is(:hover, :focus-within) { transform: none; }
 .sb-icon { padding: 8px; }
 .sb-icon > :first-child { width: 24px; height: 24px; }
-.sb-delete { right: 0; top: -10px; }
-.sb-delete svg { width: 14px; }
+.sb-item-wrapper .menu-trigger { right: 0; top: -10px; }
+.sb-item-wrapper .menu-trigger svg { width: 14px; }
 body.pinned { padding-left: max(var(--edge), 86px); }
 
 /* Transient menus and settings use opaque surfaces for readability. */
@@ -192,7 +192,7 @@ body.pinned { padding-left: max(var(--edge), 86px); }
 .close-btn, .modal-header-add button { font-size: 18px; width: 30px; height: 30px; }
 .setting-row { display: flex; align-items: center; gap: 15px; margin-bottom: 16px; }
 .setting-text { display: flex; flex-direction: column; }
-small, .wp-label, .panel-control-group label, .input-group label, #sync-choice { font-size: 12px; color: var(--muted); }
+small, .wp-label, .panel-control-group label, .input-group label { font-size: 12px; color: var(--muted); }
 .switch { display: inline-flex; }
 .switch input {
     appearance: none;
@@ -257,9 +257,14 @@ details[open] summary::after { content: '−'; }
 #github-settings p { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 #github-settings a { color: var(--accent); }
 #github-settings button { margin-top: 8px; }
-#pending-sites div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; overflow-wrap: anywhere; }
-#sync-choice { display: flex; gap: 8px; align-items: flex-start; margin-top: 15px; }
-#sync-choice input { margin: 2px 0; }
+#github-settings label { display: block; margin: 14px 0 6px; font-size: 13px; }
+#sync-status { min-height: 1em; }
+.shortcut-image { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+#icon-preview > * { display: block; width: 32px; height: 32px; object-fit: contain; }
+#clear-image { font-size: 12px; color: var(--accent); }
+@media (hover: none) {
+    .menu-trigger { opacity: .8; }
+}
 
 @media (min-width: 1121px) and (max-height: 800px) {
     main { padding-block: 6vh; }

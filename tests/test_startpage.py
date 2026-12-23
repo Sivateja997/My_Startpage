@@ -1,5 +1,4 @@
 """Headless browser checks. No external network or GitHub credential required."""
-import base64
 import json
 import shutil
 import threading
@@ -11,8 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-API = "https://api.github.com/repos/Sivateja997/My_Startpage/contents/data.json"
-TOKEN = "fake-token-for-browser-test"
+WORKER = "https://startpage.example.workers.dev/"
 
 
 class StartpageTest(unittest.TestCase):
@@ -33,128 +31,171 @@ class StartpageTest(unittest.TestCase):
     def setUp(self):
         self.remote = json.loads((ROOT / "data.json").read_text())
         self.remote["unrelated"] = "既存"
-        self.failures = []
+        self.sha = 1
+        self.offline = False
+        self.device = None
         self.requests = []
         self.errors = []
-        self.page = self.browser.new_page()
+        self.page = self.browser.new_context().new_page()
         self.page.set_default_timeout(4000)
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.route("https://**", lambda route: route.abort())
-        self.page.route(API + "*", self.github)
+        self.page.on("dialog", lambda dialog: dialog.accept())
+        self.page.route(WORKER, self.worker)
         self.page.goto(f"http://127.0.0.1:{self.server.server_port}/")
-        self.page.wait_for_function("localStorage.getItem('lastGitHubJsonHash')")
+        self.page.wait_for_function("localStorage.getItem('myShortcuts')")
 
     def tearDown(self):
-        self.page.close()
+        self.page.context.close()
         self.assertEqual(self.errors, [])
 
-    def github(self, route):
-        request = route.request
-        self.requests.append(request.method)
-        self.assertEqual(request.headers.get("authorization"), "Bearer " + TOKEN)
-        if request.method == "GET":
-            self.assertEqual(request.url, API + "?ref=main")
-            content = base64.b64encode(json.dumps(self.remote, ensure_ascii=False).encode()).decode()
-            route.fulfill(json={"sha": str(len(self.requests)), "encoding": "base64", "content": content})
+    def worker(self, route):
+        if self.offline:
+            route.abort()
             return
-        self.assertEqual(request.url, API)
-        self.assertEqual(request.method, "PUT")
-        payload = request.post_data_json
-        self.assertEqual(payload["branch"], "main")
-        self.assertEqual(payload["sha"], str(len(self.requests) - 1))
-        if self.failures:
-            status = self.failures.pop(0)
-            if status == 409:
-                self.remote["mainShortcuts"].append({"url": "https://concurrent.example"})
-            route.fulfill(status=status, json={})
-            return
-        self.remote = json.loads(base64.b64decode(payload["content"]))
-        route.fulfill(json={"commit": {"sha": "ok"}})
+        req = route.request
+        self.assertEqual(req.method, "POST")
+        self.assertNotIn("authorization", req.headers)
+        body = req.post_data_json
+        self.assertEqual(body["device"], self.device)
+        self.assertTrue(body["signature"])
+        message = json.loads(body["payload"])
+        self.assertEqual(message["endpoint"], WORKER)
+        self.requests.append(message)
+        if "changes" in message:
+            if message["sha"] != str(self.sha):
+                route.fulfill(status=409, json={"error": "Conflict"})
+                return
+            self.assertEqual(set(message["changes"]), {"mainShortcuts", "sbShortcuts"})
+            self.remote.update(message["changes"])
+            self.sha += 1
+        route.fulfill(json={"sha": str(self.sha), **self.remote})
 
-    def connect(self):
-        self.page.click(".customize-btn")
-        self.page.click("#github-settings summary")
-        self.page.fill("#github-token", TOKEN)
-        self.page.click("#connect-button")
-        expect(self.page.locator("#sync-summary")).to_have_text("Connected")
-        self.page.click(".close-btn")
+    def enable(self, source="publish-device"):
+        page = self.page
+        page.click(".customize-btn")
+        page.click("#github-settings summary")
+        expect(page.locator("#device-id")).not_to_have_value("")
+        self.device = page.input_value("#device-id")
+        page.fill("#sync-endpoint", WORKER)
+        page.click("#" + source)
+        self.synced()
+        page.click(".close-btn")
 
-    def add(self, name, address, local=False):
+    def synced(self):
+        expect(self.page.locator("#sync-summary")).to_have_text("Enabled")
+
+    def add(self, name, address):
         self.page.click(".add-site")
         self.page.fill("#new-site-name", name)
         self.page.fill("#new-site-url", address)
-        if local:
-            self.page.uncheck("#sync-site")
         self.page.click("#add-site-overlay .btn-save")
 
-    def test_sync_merge_and_retry(self):
-        self.connect()
-        self.failures = [409]
+    def menu(self, name, action):
+        self.page.get_by_role("button", name="Options for " + name, exact=True).click()
+        self.page.locator("#context-menu").get_by_text(action, exact=True).click()
+
+    def test_local_only_saves_and_sync_across_tabs(self):
+        page = self.page
+        other = page.context.new_page()
+        other.route("https://**", lambda route: route.abort())
+        other.goto(page.url)
         label = "Café <img src=x> 中文"
         self.add(label, "example.org/文")
-        expect(self.page.locator(".toast")).to_have_text("Saved to GitHub")
-        self.assertEqual(self.requests, ["GET", "GET", "PUT", "GET", "PUT"])
-        self.assertEqual(self.remote["unrelated"], "既存")
-        self.assertEqual(self.remote["mainShortcuts"][-2]["url"], "https://concurrent.example")
-        self.assertEqual(self.remote["mainShortcuts"][-1]["name"], label)
-        self.assertNotIn(TOKEN, json.dumps(self.remote))
-        self.assertNotIn(TOKEN, self.page.evaluate("JSON.stringify([localStorage,sessionStorage])"))
-        expect(self.page.get_by_text(label, exact=True)).to_be_visible()
-        expect(self.page.locator(".shortcut-label img")).to_have_count(0)
-
-    def test_queued_sidebar_and_auth_failure(self):
-        self.page.hover("#sb-hitbox")
-        self.page.click(".sb-add")
-        self.page.fill("#new-site-url", "chat.example")
-        self.page.click("#add-site-overlay .btn-save")
+        expect(other.get_by_text(label, exact=True)).to_be_visible()
+        expect(page.locator(".shortcut-label img")).to_have_count(0)
+        self.menu(label, "Edit")
+        page.fill("#new-site-name", "Edited")
+        page.fill("#new-site-url", "edited.example")
+        page.set_input_files("#shortcut-image-input", ROOT / "assets/blue-hour.webp")
+        expect(page.locator("#icon-preview img")).to_be_visible()
+        page.click("#add-site-overlay .btn-save")
+        page.reload()
+        expect(page.locator("[data-name=edited] a")).to_have_attribute("href", "https://edited.example/")
+        expect(page.locator("[data-name=edited] img")).to_be_visible()
+        self.menu("Edited", "Remove shortcut")
+        page.reload()
+        expect(page.locator("[data-name=edited]")).to_have_count(0)
+        expect(other.locator("[data-name=edited]")).to_have_count(0)
         self.assertFalse(self.requests)
-        self.page.reload()
-        expect(self.page.locator("#sync-summary")).to_have_text("1 pending")
-        self.connect()
-        self.assertEqual(self.remote["sbShortcuts"][-1], {"url": "https://chat.example"})
-        self.failures = [401]
-        self.add("Local", "local.example")
-        expect(self.page.locator("#sync-status")).to_contain_text("Token rejected")
-        expect(self.page.locator("[data-name=local]")).to_be_visible()
-        self.page.reload()
-        expect(self.page.locator("#sync-summary")).to_have_text("1 pending")
-        self.connect()
-        self.assertEqual(self.remote["mainShortcuts"][-1]["url"], "https://local.example")
+        other.close()
 
-    def test_local_only_and_remote_duplicate(self):
-        self.connect()
-        self.add("Private", "local.example", local=True)
-        self.remote["mainShortcuts"].append({"url": "https://shared.example/"})
-        self.add("Shared", "shared.example")
-        expect(self.page.locator(".toast")).to_have_text("Saved to GitHub")
-        self.assertNotIn("PUT", self.requests)
-        self.remote["mainShortcuts"].append({"name": "Remote", "url": "https://remote.example"})
-        self.page.route("**/data.json", lambda r: r.fulfill(json=self.remote))
+    def test_automatic_add_edit_image_remove_undo(self):
+        self.add("Hibid", "hibid.com")
+        self.enable()
+        self.assertTrue(any(s["name"] == "Hibid" for s in self.remote["mainShortcuts"]))
+        page = self.page
+        page.reload()
+        page.wait_for_function("document.querySelector('#sync-summary').textContent === 'Enabled'")
+        self.add("Example", "example.org")
+        self.synced()
+        self.assertTrue(any(s["name"] == "Example" for s in self.remote["mainShortcuts"]))
+        self.menu("Example", "Edit")
+        page.fill("#new-site-name", "Changed")
+        page.fill("#new-site-url", "changed.example")
+        page.click("#add-site-overlay .btn-save")
+        self.synced()
+        self.assertTrue(any(s["url"] == "https://changed.example" for s in self.remote["mainShortcuts"]))
+        self.assertFalse(any(s["name"] == "Example" for s in self.remote["mainShortcuts"]))
+        with page.expect_file_chooser() as chooser:
+            self.menu("Changed", "Set custom image")
+        chooser.value.set_files(ROOT / "assets/blue-hour.webp")
+        expect(page.locator("[data-name=changed] img")).to_be_visible()
+        self.synced()
+        image = next(s["customImg"] for s in self.remote["mainShortcuts"] if s["name"] == "Changed")
+        self.assertTrue(image.startswith("data:image/"))
+        self.menu("Changed", "Remove shortcut")
+        self.synced()
+        self.assertFalse(any(s["name"] == "Changed" for s in self.remote["mainShortcuts"]))
+        page.click(".toast-undo-btn")
+        self.synced()
+        self.assertTrue(any(s["name"] == "Changed" for s in self.remote["mainShortcuts"]))
+
+    def test_sidebar_and_offline_reload(self):
+        self.enable("use-remote")
+        page = self.page
+        self.offline = True
+        page.hover("#sb-hitbox")
+        page.click(".sb-add")
+        page.fill("#new-site-url", "chat.example")
+        page.click("#add-site-overlay .btn-save")
+        expect(page.locator("#sync-summary")).to_have_text("Changes pending")
+        self.offline = False
+        page.reload()
+        self.synced()
+        self.assertEqual(self.remote["sbShortcuts"][-1]["url"], "https://chat.example")
+        page.hover("#sb-hitbox")
+        self.menu("chat.example", "Edit")
+        page.fill("#new-site-url", "new.example")
+        page.set_input_files("#shortcut-image-input", ROOT / "assets/blue-hour.webp")
+        expect(page.locator("#icon-preview img")).to_be_visible()
+        page.click("#add-site-overlay .btn-save")
+        self.synced()
+        self.assertEqual(self.remote["sbShortcuts"][-1]["url"], "https://new.example")
+        self.assertTrue(self.remote["sbShortcuts"][-1]["customImg"].startswith("data:image/"))
+        page.hover("#sb-hitbox")
+        self.menu("new.example", "Remove shortcut")
+        self.synced()
+        self.assertFalse(any("example" in s["url"] for s in self.remote["sbShortcuts"]))
+
+    def test_remote_changes_and_conflict(self):
+        self.enable()
+        self.remote["mainShortcuts"] = [{"name": "Remote", "url": "https://remote.example"}]
+        self.sha += 1
         self.page.reload()
         expect(self.page.locator("[data-name=remote]")).to_be_visible()
-        expect(self.page.locator("[data-name=private]")).to_be_visible()
-        expect(self.page.locator("[data-name=shared]")).to_have_count(1)
-        expect(self.page.locator("#sync-summary")).to_have_text("Local only")
-
-    def test_review_queue_and_edit(self):
-        self.add("Old name", "old.example")
-        self.page.click("[data-name='old name'] .menu-trigger")
-        self.page.get_by_text("Edit", exact=True).click()
-        self.page.fill("#new-site-name", "Edited")
-        self.page.fill("#new-site-url", "edited.example")
-        self.page.click("#add-site-overlay .btn-save")
-        self.add("Keep local", "local.example")
+        expect(self.page.locator(".shortcut-label")).to_have_count(1)
+        self.sha += 1
+        self.add("Local", "local.example")
+        expect(self.page.locator("#sync-summary")).to_have_text("Review changes")
+        self.page.reload()
+        expect(self.page.locator("[data-name=local]")).to_be_visible()
+        self.assertEqual(len(self.remote["mainShortcuts"]), 1)
         self.page.click(".customize-btn")
         self.page.click("#github-settings summary")
-        self.page.locator("#pending-sites div").filter(has_text="Keep local").locator("button").click()
-        expect(self.page.locator("#pending-sites")).to_contain_text("edited.example")
-        expect(self.page.locator("#sync-summary")).to_have_text("1 pending")
-        self.page.fill("#github-token", TOKEN)
-        self.page.click("#connect-button")
-        expect(self.page.locator("#sync-summary")).to_have_text("Connected")
-        self.assertEqual(self.remote["mainShortcuts"][-1]["name"], "Edited")
-        self.assertNotIn("local.example", json.dumps(self.remote))
-        self.assertNotIn("old.example", json.dumps(self.remote))
+        self.page.click("#use-remote")
+        self.synced()
+        expect(self.page.locator("[data-name=local]")).to_have_count(0)
 
     def test_controls_and_layout(self):
         page = self.page
