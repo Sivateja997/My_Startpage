@@ -53,17 +53,17 @@ svg { width: 1.35em; height: 1.35em; flex-shrink: 0; display: block; }
 [hidden], input[type=file] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-/* Keep the landscape visible behind the header, search, links and footer. */
+/* Keep the landscape visible behind the header, links and footer. */
 header, footer { display: flex; justify-content: space-between; }
-.time-row { display: flex; align-items: baseline; line-height: 1; }
-#time-h { font-size: clamp(68px, 6vw, 104px); font-weight: 240; letter-spacing: -.065em; margin-left: -.045em; }
+.time-row { display: flex; align-items: baseline; }
+#time-h { margin-left: -.045em; }
 #time-ampm { margin-left: .55em; font-size: 19px; font-weight: 380; letter-spacing: .035em; }
-#date-sub { margin-top: 9px; font-size: clamp(14px, 1.08vw, 18px); font-weight: 380; }
+#date-sub { margin-top: 7px; font-size: clamp(14px, 1.08vw, 18px); font-weight: 380; }
 #greeting::after { content: " · "; }
-.weather-widget { position: relative; padding-top: 8px; text-align: right; }
+.weather-widget { position: relative; text-align: right; }
 .weather-body, .weather-location { display: flex; align-items: center; margin-left: auto; gap: 12px; }
 #w-icon { width: 42px; height: 42px; filter: drop-shadow(var(--shadow)); }
-#w-temp { font-size: 38px; font-weight: 300; letter-spacing: -.055em; }
+#time-h, #w-temp { font-size: 38px; font-weight: 300; letter-spacing: -.055em; }
 #w-temp:empty { display: none; }
 .weather-details { text-align: left; font-weight: 450; font-size: 14px; }
 #w-highlow { display: block; font-weight: 350; font-size: 13px; }
@@ -76,38 +76,10 @@ main {
     margin: auto;
     padding-block: clamp(60px, 10vh, 148px) clamp(54px, 8vh, 96px);
 }
-.search-container { width: min(100%, 590px); margin: 0 auto; position: relative; }
-#search-form {
-    display: flex;
-    align-items: center;
-    border-bottom: 1px solid #ffffff91;
-    gap: 15px;
-    padding: 0 3px 9px;
-    transition: border-color .2s;
-}
-#search-form:focus-within { border-color: #ffffffeb; }
-#search-input {
-    min-width: 0;
-    flex: 1;
-    border: none;
-    outline: none;
-    padding: 0;
-    background: none;
-    font-size: 18px;
-    font-weight: 380;
-    text-shadow: var(--shadow);
-}
-#search-input::placeholder { color: #f3f6fc; opacity: .92; }
-.submit-search { height: 38px; font-size: 18px; }
-#engine-btn { display: flex; align-items: center; gap: 8px; min-height: 38px; font-weight: 550; }
-#engine-btn > svg { width: 16px; }
-#engine-label svg { width: 19px; height: 19px; }
-
 .grid {
     display: grid;
     grid-template-columns: repeat(10, minmax(0, 1fr));
     row-gap: clamp(26px, 5vh, 64px);
-    margin-top: clamp(54px, 8.5vh, 110px);
 }
 .shortcut-wrapper, .sb-item-wrapper { position: relative; transition: opacity .18s; }
 .icon-box, .sb-icon {
@@ -142,8 +114,8 @@ main {
     opacity: 0;
 }
 :is(.shortcut-wrapper,.sb-item-wrapper):is(:hover,:focus-within) button, .menu-trigger.active { opacity: 1; }
-.dragging, .dimmed { opacity: .28; }
-.search-match, .drag-over { color: var(--accent); }
+.dragging { opacity: .28; }
+.drag-over { color: var(--accent); }
 .drag-over { border-bottom: 1px solid; }
 .add-site { color: #e2ebf6; }
 
@@ -176,7 +148,7 @@ footer > div { gap: 26px; }
 body.pinned { padding-left: max(var(--edge), 86px); }
 
 /* Transient menus and settings use opaque surfaces for readability. */
-.custom-context-menu, .weather-dropdown, .engine-dropdown {
+.custom-context-menu, .weather-dropdown {
     display: none;
     position: absolute;
     top: 100%;
@@ -193,14 +165,14 @@ body.pinned { padding-left: max(var(--edge), 86px); }
 }
 .custom-context-menu { position: fixed; width: 235px; }
 .weather-dropdown { top: auto; }
-.menu-item, .weather-dropdown button, .engine-dropdown button {
+.menu-item, .weather-dropdown button {
     display: flex;
     width: 100%;
     padding: 10px 12px;
     justify-content: space-between;
     cursor: pointer;
 }
-.menu-item:hover, .weather-dropdown button:hover, .engine-dropdown button:hover { background: #ffffff0c; color: var(--accent); }
+.menu-item:hover, .weather-dropdown button:hover { background: #ffffff0c; color: var(--accent); }
 .context-divider { border-top: 1px solid var(--line); margin: 4px; }
 .side-panel {
     position: fixed;
@@ -291,22 +263,20 @@ details[open] summary::after { content: '−'; }
 
 @media (min-width: 1121px) and (max-height: 800px) {
     main { padding-block: 6vh; }
-    .grid { margin-top: 7vh; row-gap: 4vh; }
+    .grid { row-gap: 4vh; }
 }
 @media (max-width: 1120px) {
-    .grid { grid-template-columns: repeat(6, minmax(0,1fr)); row-gap: 25px; margin-top: 48px; }
+    .grid { grid-template-columns: repeat(6, minmax(0,1fr)); row-gap: 25px; }
     main { padding-block: 56px; }
 }
 @media (min-width: 761px) and (max-width: 1120px) and (max-height: 880px) {
     main { padding-block: 34px; }
-    .grid { margin-top: 32px; row-gap: 18px; }
+    .grid { row-gap: 18px; }
     .icon-box { gap: 8px; }
 }
 @media (max-width: 760px) {
     .grid { grid-template-columns: repeat(5, minmax(0,1fr)); }
-    #time-h { font-size: 58px; }
     .weather-details { font-size: 12px; }
-    #search-input { font-size: 16px; }
     footer > div { gap: 15px; }
     .icon-box { gap: 8px; }
 }
@@ -314,20 +284,16 @@ details[open] summary::after { content: '−'; }
     :root { --edge: 18px; }
     body { padding-top: 26px; padding-bottom: 14px; }
     header { gap: 6px; }
-    #time-h { font-size: clamp(38px, 12vw, 56px); }
     #time-ampm, #date-sub, .weather-location { font-size: 12px; }
     #greeting { display: block; }
     #greeting::after { content: none; }
-    .weather-widget { padding-top: 2px; }
     .weather-details { display: none; }
     #w-icon { width: 30px; height: 30px; }
-    #w-temp { font-size: 26px; }
+    #time-h, #w-temp { font-size: 26px; }
     .weather-body { min-height: 37px; gap: 6px; }
     .weather-location { gap: 2px; }
     main { padding-block: 40px; }
-    #search-form { gap: 9px; padding-bottom: 4px; }
-    #search-input::placeholder { font-size: 14px; }
-    .grid { grid-template-columns: repeat(3, minmax(0,1fr)); margin-top: 40px; row-gap: 22px; }
+    .grid { grid-template-columns: repeat(3, minmax(0,1fr)); row-gap: 22px; }
     .icon-box { font-size: 12px; }
     .icon-box > :first-child { width: 26px; height: 26px; }
     .menu-trigger { right: -2px; }
