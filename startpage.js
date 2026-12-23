@@ -608,7 +608,8 @@ function toggleMenu(event) {
     if (event) event.stopPropagation();
     const panel = document.getElementById('side-panel');
     panel.inert = !panel.classList.toggle('open');
-    if (!panel.inert) panel.querySelector('.close-btn').focus();
+    if (panel.inert) document.getElementById('github-token').value = '';
+    else panel.querySelector('.close-btn').focus();
 }
 
 function applySettings() {
@@ -882,7 +883,8 @@ async function saveNewSite() {
     renderGrids();
     closeAddModal();
     if (!await persistShortcuts()) return;
-    if (githubSync.enabled) showToast('Saved locally · Syncing…').dataset.sync = '';
+    if (githubSync.connected) showToast('Saved locally · Syncing…').dataset.sync = '';
+    else if (githubSync.enabled) showToast('Saved locally. Reconnect in GitHub sync to publish.');
     else showToast('Saved in this browser');
 }
 

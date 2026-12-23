@@ -1,7 +1,0 @@
-name = "my-startpage-sync"
-main = "index.mjs"
-compatibility_date = "2026-01-01"
-compatibility_flags = ["nodejs_compat"]
-
-# Configure APP_ID, PRIVATE_KEY and DEVICE_KEYS in the Worker dashboard.
-# Never place credentials in this public repository.

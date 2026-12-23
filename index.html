@@ -82,22 +82,22 @@
         <details id="github-settings">
             <summary><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub sync <span id="sync-summary">This browser</span></summary>
             <p>Shortcuts save automatically in this browser. Enabling sync publishes names, full addresses and shortcut images to the public repository, including its history.</p>
-            <div id="device-setup">
-                <p>Follow the <a href="https://github.com/Sivateja997/My_Startpage#one-time-owner-setup" target="_blank" rel="noopener noreferrer">one-time owner setup</a>. Approve this browser’s public device ID in your Worker.</p>
-                <label for="device-id">Public device ID</label>
-                <input class="panel-input" id="device-id" readonly onclick="this.select()">
-                <button class="btn-cancel" id="copy-id">Copy ID</button>
-                <label for="sync-endpoint">Your Worker URL</label>
-                <input class="panel-input" id="sync-endpoint" placeholder="https://my-startpage-sync.…workers.dev" type="url" autocomplete="off">
+            <div id="token-setup">
+                <p>Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained token</a> limited to <strong>Sivateja997/My_Startpage</strong> with <strong>Contents → Read and write</strong>.</p>
+                <label for="github-token">GitHub token</label>
+                <input class="panel-input" id="github-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your fine-grained token">
+                <label><input id="remember-token" type="checkbox"> Remember in this browser</label>
+                <small>Leave unchecked to forget the token on reload. Only remember it on a trusted device. Scripts on this origin can access saved credentials.</small>
+                <button class="btn-save" id="reconnect" hidden>Reconnect</button>
             </div>
             <div id="sync-source">
-                <p>Choose which shortcuts to keep for the first sync. This replaces the other list, including the sidebar.</p>
+                <p>Choose which shortcuts to keep. This replaces the other list, including the sidebar.</p>
                 <button class="btn-save" id="publish-device">Publish this browser’s shortcuts</button>
                 <button class="btn-cancel" id="use-remote">Use GitHub’s shortcuts</button>
             </div>
             <p id="sync-status" role="status"></p>
             <button class="btn-cancel" id="retry-button" hidden>Retry</button>
-            <button class="btn-cancel" id="disconnect-button" hidden>Stop syncing</button>
+            <button class="btn-cancel" id="disconnect-button" hidden>Disconnect</button>
         </details>
         <div class="setting-row">
             <label class="switch"><input type="checkbox" id="toggle-sidebar" aria-label="Show sidebar" checked onchange="applySettings()"></label>
