@@ -5,660 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Startpage</title>
     <link rel="stylesheet" href="style.css">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
-        :root {
-            --bg-base: #0B0F19;
-            --glass-bg: rgba(255, 255, 255, 0.06);
-            --glass-bg-hover: rgba(255, 255, 255, 0.13);
-            --glass-panel: rgba(15, 21, 35, 0.86);
-            --glass-border: rgba(255, 255, 255, 0.12);
-            --glass-border-hover: rgba(255, 255, 255, 0.28);
-            --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
-            --text-color: #f8fafc;
-            --text-muted: #94a3b8;
-            --accent-purple: #b89bf8;
-            --toggle-purple: #9059ff;
-            --spring-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
-            --smooth-ease: cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes fadeUpIn {
-            from { opacity: 0; transform: translateY(12px) scale(0.96); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        @keyframes menuPop {
-            from { opacity: 0; transform: scale(0.92) translateY(-6px); }
-            to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-
-        body {
-            background-color: var(--bg-base);
-            color: var(--text-color);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-start;
-            padding-top: 165px;
-            min-height: 100vh;
-            margin: 0;
-            box-sizing: border-box;
-            overflow-x: hidden;
-            overflow-y: auto;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        .bg-layer {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100vw; height: 100vh;
-            z-index: -2;
-            background-color: var(--bg-base);
-            background-image: 
-                radial-gradient(at 15% 15%, rgba(92, 85, 233, 0.22) 0px, transparent 50%),
-                radial-gradient(at 85% 18%, rgba(144, 89, 255, 0.18) 0px, transparent 50%),
-                radial-gradient(at 50% 85%, rgba(56, 189, 248, 0.12) 0px, transparent 55%);
-            background-size: cover;
-            background-position: center;
-            transition: background-image 0.5s ease, filter 0.25s ease, transform 0.25s ease;
-        }
-
-        .bg-overlay {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100vw; height: 100vh;
-            z-index: -1;
-            background: rgba(0, 0, 0, 0.25);
-            pointer-events: none;
-            transition: background 0.25s ease;
-        }
-
-        /* --- TABLISS BOTTOM-LEFT CONTROLS --- */
-        .tabliss-controls {
-            position: fixed;
-            bottom: 28px;
-            left: 45px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            z-index: 90;
-            opacity: 0.55;
-            transition: opacity 0.25s ease, left 0.3s ease;
-        }
-        .tabliss-controls:hover { opacity: 1; }
-        .tabliss-btn {
-            background: var(--glass-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--glass-border);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), var(--glass-specular);
-            color: var(--text-color);
-            height: 36px;
-            padding: 0 13px;
-            border-radius: 50px;
-            font-family: inherit;
-            font-size: 12.5px;
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            cursor: pointer;
-            transition: transform 0.2s var(--spring-ease), background-color 0.2s ease, border-color 0.2s ease;
-        }
-        .tabliss-btn:hover {
-            background: var(--glass-bg-hover);
-            border-color: var(--glass-border-hover);
-            transform: translateY(-2px);
-        }
-        .tabliss-credit {
-            font-size: 11.5px;
-            color: rgba(248, 250, 252, 0.8);
-            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-            margin-left: 4px;
-            user-select: none;
-        }
-
-        /* --- CLOCK & DATE WIDGET --- */
-        .time-widget {
-            position: fixed;
-            top: 32px;
-            left: 50px;
-            color: var(--text-color);
-            text-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-            z-index: 20;
-            transition: left 0.3s ease;
-            display: flex;
-            flex-direction: column;
-            user-select: none;
-        }
-        .time-row { display: flex; align-items: baseline; letter-spacing: -1.5px; }
-        .time-main { font-size: 56px; font-weight: 700; line-height: 1; }
-        .time-ampm {
-            font-size: 18px;
-            font-weight: 300;
-            color: rgba(248, 250, 252, 0.8);
-            margin-left: 8px;
-            letter-spacing: 1px;
-        }
-        .date-sub {
-            margin-top: 6px;
-            font-size: 13.5px;
-            font-weight: 400;
-            color: rgba(248, 250, 252, 0.75);
-        }
-
-        /* --- WEATHER WIDGET --- */
-        .weather-widget {
-            position: fixed;
-            top: 28px;
-            right: 40px;
-            background: var(--glass-bg);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid var(--glass-border);
-            padding: 15px 20px;
-            border-radius: 18px;
-            width: 190px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), var(--glass-specular);
-            z-index: 20;
-            transition: transform 0.2s ease, border-color 0.2s ease;
-        }
-        .weather-widget:hover { border-color: var(--glass-border-hover); transform: translateY(-2px); }
-        .weather-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--text-color);
-            margin-bottom: 10px;
-            position: relative;
-        }
-        .weather-menu-trigger {
-            background: transparent;
-            color: var(--text-muted);
-            border-radius: 50%;
-            width: 26px; height: 26px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: 0.2s ease;
-            margin-right: -5px;
-        }
-        .weather-menu-trigger svg { width: 15px; height: 15px; fill: currentColor; }
-        .weather-menu-trigger:hover, .weather-menu-trigger.active {
-            background-color: rgba(255, 255, 255, 0.14);
-            color: var(--text-color);
-        }
-        .weather-dropdown {
-            position: absolute;
-            top: 32px; right: 0;
-            background: var(--glass-panel);
-            backdrop-filter: blur(18px);
-            border-radius: 12px;
-            width: 165px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), var(--glass-specular);
-            padding: 6px 0;
-            z-index: 30;
-            display: none;
-            border: 1px solid var(--glass-border);
-            overflow: hidden;
-            animation: menuPop 0.2s var(--smooth-ease) both;
-        }
-        .weather-dropdown div {
-            padding: 10px 16px;
-            font-size: 13px;
-            color: var(--text-color);
-            cursor: pointer;
-            transition: 0.15s ease;
-        }
-        .weather-dropdown div:hover { background-color: rgba(255, 255, 255, 0.1); padding-left: 19px; }
-
-        .weather-body { display: flex; align-items: center; gap: 14px; }
-        .weather-icon-box {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            width: 46px; height: 46px;
-            border-radius: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-            flex-shrink: 0;
-        }
-        .weather-details { display: flex; flex-direction: column; }
-        .weather-temp { font-size: 24px; font-weight: 700; line-height: 1.1; }
-        .weather-cond { font-size: 11.5px; font-weight: 500; color: var(--accent-purple); margin-top: 2px; }
-        .weather-highlow { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
-
-        /* --- LEFT SIDEBAR (AUTO-HIDDEN BY DEFAULT SO IT NEVER CLIPS CLOCK) --- */
-        .sidebar-hitbox { position: fixed; top: 0; left: 0; width: 16px; height: 100vh; z-index: 350; display: block; }
-        .left-sidebar {
-            position: fixed;
-            top: 0; left: 0;
-            width: 68px; height: 100vh;
-            background: rgba(15, 20, 32, 0.72);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border-right: 1px solid var(--glass-border);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 20px 0;
-            box-sizing: border-box;
-            box-shadow: 8px 0 30px rgba(0, 0, 0, 0.4);
-            z-index: 400;
-            transition: transform 0.3s var(--smooth-ease);
-            overflow-y: auto;
-            overflow-x: hidden;
-        }
-        .left-sidebar::-webkit-scrollbar { display: none; }
-        .left-sidebar.auto-hide { transform: translateX(-100%); }
-        .left-sidebar.auto-hide:hover,
-        .sidebar-hitbox:hover + .left-sidebar { transform: translateX(0); }
-
-        .sb-item-wrapper { position: relative; width: 100%; display: flex; justify-content: center; cursor: grab; margin-bottom: 14px; }
-        .sb-icon {
-            width: 44px; height: 44px;
-            border-radius: 14px;
-            display: flex; align-items: center; justify-content: center;
-            background: var(--glass-bg);
-            border: 1px solid var(--glass-border);
-            box-shadow: var(--glass-specular);
-            color: var(--text-color);
-            cursor: pointer;
-            transition: transform 0.2s var(--spring-ease), background-color 0.2s ease, border-color 0.2s ease;
-            text-decoration: none;
-            overflow: hidden;
-        }
-        .sb-icon img { width: 24px; height: 24px; object-fit: contain; border-radius: 4px; }
-        .sb-icon:hover { background: var(--glass-bg-hover); border-color: var(--glass-border-hover); transform: translateY(-2px) scale(1.06); }
-        .sb-add { background: transparent; border: 1.5px dashed rgba(255, 255, 255, 0.25); color: var(--text-muted); font-size: 20px; margin-top: 4px; cursor: pointer; }
-        .sb-add:hover { border-color: var(--accent-purple); color: var(--text-color); background: rgba(184, 155, 248, 0.1); }
-
-        .sb-delete {
-            position: absolute; top: -5px; right: 7px;
-            background: rgba(20, 24, 36, 0.9);
-            color: #fca5a5;
-            border: 1px solid rgba(248, 113, 113, 0.35);
-            border-radius: 50%;
-            width: 18px; height: 18px;
-            display: flex; align-items: center; justify-content: center;
-            cursor: pointer;
-            opacity: 0;
-            transform: scale(0.7);
-            pointer-events: none;
-            z-index: 10;
-            transition: 0.2s var(--spring-ease);
-        }
-        .sb-delete svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 2.5; }
-        .sb-item-wrapper:hover .sb-delete { opacity: 1; transform: scale(1); pointer-events: auto; }
-        .sb-delete:hover { background: #ef4444; color: white; transform: scale(1.12); }
-
-        /* --- MAIN SHORTCUTS --- */
-        .content-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            width: 100%;
-            z-index: 1;
-            box-sizing: border-box;
-            transition: padding-left 0.3s ease, opacity 0.35s ease, transform 0.35s ease;
-            padding-bottom: 80px;
-        }
-        .content-container.shifted { padding-left: 68px; }
-        body.zen-mode .content-container { opacity: 0; pointer-events: none; transform: translateY(15px); }
-
-        .grid {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 26px 30px;
-            max-width: 1180px;
-            width: 92%;
-            margin-bottom: 44px;
-        }
-        .shortcut-wrapper {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            width: 80px;
-            cursor: grab;
-            animation: fadeUpIn 0.4s var(--smooth-ease) both;
-            animation-delay: calc(var(--i, 0) * 18ms);
-            transition: transform 0.25s var(--spring-ease), opacity 0.2s ease;
-        }
-        .shortcut-wrapper:hover { transform: translateY(-5px); }
-        .shortcut-wrapper:active { transform: translateY(-1px) scale(0.96); }
-        .shortcut-wrapper.dimmed { opacity: 0.22; transform: scale(0.94); }
-        .shortcut-wrapper.search-match .icon-box {
-            border-color: var(--accent-purple);
-            box-shadow: 0 0 22px rgba(184, 155, 248, 0.48), var(--glass-specular);
-            transform: scale(1.06);
-        }
-
-        .icon-box {
-            background: var(--glass-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--glass-border);
-            width: 64px; height: 64px;
-            border-radius: 18px;
-            display: flex; align-items: center; justify-content: center;
-            transition: transform 0.25s var(--spring-ease), box-shadow 0.25s ease, background-color 0.2s ease, border-color 0.2s ease;
-            cursor: pointer;
-            text-decoration: none;
-            overflow: hidden;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22), var(--glass-specular);
-        }
-        .shortcut-wrapper:hover .icon-box {
-            background: var(--glass-bg-hover);
-            border-color: var(--glass-border-hover);
-            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.42), var(--glass-specular);
-        }
-        .icon-box img { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; transition: transform 0.25s var(--spring-ease); }
-        .shortcut-wrapper:hover .icon-box img { transform: scale(1.08); }
-        .icon-fallback { font-size: 20px; font-weight: 700; color: var(--text-color); text-transform: uppercase; user-select: none; }
-        .shortcut-label {
-            margin-top: 10px;
-            font-size: 12.5px;
-            font-weight: 500;
-            color: rgba(248, 250, 252, 0.9);
-            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
-            text-align: center;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            width: 100%;
-        }
-
-        /* --- PERFECTLY CENTERED SVG 3-DOT MENU BUTTON --- */
-        .menu-trigger {
-            position: absolute;
-            top: -6px;
-            right: 2px;
-            background: rgba(18, 22, 34, 0.86);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            color: rgba(248, 250, 252, 0.88);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 50%;
-            width: 24px;
-            height: 24px;
-            padding: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 10;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-            opacity: 0;
-            transform: scale(0.7) translateY(4px);
-            pointer-events: none;
-            transition: opacity 0.18s ease, transform 0.22s var(--spring-ease), background-color 0.15s ease, border-color 0.15s ease;
-        }
-        .menu-trigger svg { width: 13px; height: 13px; fill: currentColor; display: block; }
-        .shortcut-wrapper:hover .menu-trigger,
-        .menu-trigger.active {
-            opacity: 1;
-            transform: scale(1) translateY(0);
-            pointer-events: auto;
-        }
-        .menu-trigger:hover {
-            background: rgba(38, 45, 66, 0.96);
-            border-color: rgba(255, 255, 255, 0.45);
-            color: #ffffff;
-            transform: scale(1.12);
-        }
-
-        /* --- CONTEXT MENU --- */
-        .custom-context-menu {
-            position: absolute;
-            display: none;
-            background: rgba(24, 29, 44, 0.94);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-radius: 14px;
-            width: 235px;
-            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68), var(--glass-specular);
-            padding: 6px 0;
-            z-index: 1000;
-            border: 1px solid var(--glass-border-hover);
-            overflow: hidden;
-            animation: menuPop 0.2s var(--smooth-ease) both;
-        }
-        .custom-context-menu div.menu-item {
-            padding: 10px 18px;
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--text-color);
-            cursor: pointer;
-            transition: background-color 0.15s ease, padding-left 0.15s ease;
-        }
-        .custom-context-menu div.menu-item:hover { background-color: rgba(255, 255, 255, 0.1); padding-left: 22px; }
-        .context-divider { height: 6px; background-color: rgba(255, 255, 255, 0.05); margin: 4px 0; width: 100%; }
-
-        /* --- SEARCH BAR --- */
-        .search-container { width: 90%; max-width: 580px; position: relative; }
-        .search-wrapper { position: relative; display: flex; align-items: center; width: 100%; }
-        .engine-btn {
-            position: absolute; left: 10px;
-            height: 36px; padding: 0 12px;
-            border-radius: 50px;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            background: rgba(255, 255, 255, 0.08);
-            color: var(--text-color);
-            font-family: inherit; font-size: 12px; font-weight: 600;
-            display: flex; align-items: center; gap: 5px;
-            cursor: pointer; z-index: 3; transition: 0.2s ease;
-        }
-        .engine-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: var(--glass-border-hover); }
-        .engine-dropdown {
-            position: absolute; top: 62px; left: 0;
-            background: var(--glass-panel);
-            backdrop-filter: blur(18px);
-            border: 1px solid var(--glass-border);
-            border-radius: 14px;
-            width: 195px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6), var(--glass-specular);
-            padding: 6px 0; z-index: 40; display: none; overflow: hidden;
-            animation: menuPop 0.2s var(--smooth-ease) both;
-        }
-        .engine-dropdown div {
-            padding: 10px 16px; font-size: 13px; color: var(--text-color);
-            cursor: pointer; display: flex; justify-content: space-between; align-items: center;
-            transition: 0.15s ease;
-        }
-        .engine-dropdown div small { color: var(--text-muted); font-size: 11px; }
-        .engine-dropdown div:hover { background: rgba(255, 255, 255, 0.1); padding-left: 20px; }
-        .search-box {
-            width: 100%;
-            padding: 16px 52px 16px 96px;
-            border-radius: 50px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            background: rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            color: var(--text-color);
-            font-family: inherit; font-size: 15px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), var(--glass-specular);
-            box-sizing: border-box;
-            transition: all 0.25s var(--smooth-ease);
-        }
-        .search-box::placeholder { color: rgba(248, 250, 252, 0.5); }
-        .search-box:focus {
-            outline: none;
-            background-color: rgba(255, 255, 255, 0.13);
-            border-color: var(--accent-purple);
-            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(184, 155, 248, 0.22), var(--glass-specular);
-        }
-        .search-kbd {
-            position: absolute; right: 18px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            color: var(--text-muted);
-            border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600;
-            pointer-events: none; transition: opacity 0.2s ease;
-        }
-        .search-box:focus + .search-kbd { opacity: 0; }
-
-        /* --- CUSTOMIZE PANEL --- */
-        .customize-btn {
-            position: fixed; bottom: 28px; right: 30px;
-            background: var(--glass-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            color: var(--text-color);
-            border: 1px solid var(--glass-border);
-            border-radius: 50px;
-            padding: 11px 22px;
-            font-family: inherit; font-size: 14px; font-weight: 500;
-            cursor: pointer;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35), var(--glass-specular);
-            z-index: 100;
-            transition: 0.2s var(--spring-ease);
-        }
-        .customize-btn:hover { background: var(--glass-bg-hover); border-color: var(--glass-border-hover); transform: translateY(-2px); }
-
-        .side-panel {
-            position: fixed; top: 0; right: -370px;
-            width: 345px; height: 100vh;
-            background: var(--glass-panel);
-            backdrop-filter: blur(22px);
-            -webkit-backdrop-filter: blur(22px);
-            border-left: 1px solid var(--glass-border);
-            box-shadow: -10px 0 35px rgba(0, 0, 0, 0.6);
-            transition: right 0.32s var(--smooth-ease);
-            z-index: 500;
-            padding: 24px;
-            box-sizing: border-box;
-            overflow-y: auto;
-        }
-        .side-panel.open { right: 0; }
-        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
-        .panel-title { font-size: 16px; font-weight: 600; color: var(--text-color); }
-        .close-btn {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid var(--glass-border);
-            border-radius: 50%; width: 30px; height: 30px;
-            color: var(--text-muted); font-size: 14px; cursor: pointer; transition: 0.2s;
-        }
-        .close-btn:hover { background: rgba(255, 255, 255, 0.14); color: var(--text-color); transform: rotate(90deg); }
-
-        .setting-row { display: flex; align-items: center; gap: 15px; margin-bottom: 16px; }
-        .setting-text { display: flex; flex-direction: column; }
-        .setting-text span { font-size: 14px; font-weight: 500; color: var(--text-color); }
-        .setting-text small { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-        .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
-        .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(255, 255, 255, 0.15); border: 1px solid var(--glass-border); transition: .22s ease; border-radius: 34px; }
-        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: white; transition: .22s var(--spring-ease); border-radius: 50%; }
-        input:checked + .slider { background-color: var(--toggle-purple); border-color: var(--toggle-purple); }
-        input:checked + .slider:before { transform: translateX(18px); }
-
-        .wp-controls-box {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--glass-border);
-            border-radius: 14px; padding: 14px; margin-bottom: 20px;
-        }
-        .wp-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-        .wp-item {
-            height: 60px; border-radius: 10px; cursor: pointer;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            border: 1.5px solid var(--glass-border); transition: 0.2s var(--spring-ease); font-size: 16px;
-        }
-        .wp-item:hover, .wp-item.active-mode { border-color: var(--accent-purple); background-color: rgba(184, 155, 248, 0.12); transform: translateY(-2px); }
-        .wp-add { border: 1.5px dashed rgba(255, 255, 255, 0.25); color: var(--text-muted); }
-        .wp-mesh {
-            background: radial-gradient(at 20% 20%, rgba(92, 85, 233, 0.5) 0px, transparent 60%),
-                        radial-gradient(at 80% 80%, rgba(144, 89, 255, 0.45) 0px, transparent 60%), #0B0F19;
-        }
-        .wp-tabliss { background: linear-gradient(135deg, rgba(16, 185, 129, 0.35), rgba(59, 130, 246, 0.35)); }
-        .wp-label { font-size: 11px; text-align: center; margin-top: 5px; color: var(--text-muted); }
-        .wp-container { display: flex; flex-direction: column; }
-
-        .panel-control-group { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-        .panel-control-group label { font-size: 11.5px; color: var(--text-muted); display: flex; justify-content: space-between; }
-        .panel-select, .panel-input {
-            width: 100%; padding: 8px 10px; border-radius: 8px;
-            border: 1px solid var(--glass-border); background: rgba(11, 15, 25, 0.75);
-            color: var(--text-color); font-family: inherit; font-size: 12.5px; box-sizing: border-box; outline: none;
-        }
-        .panel-range { width: 100%; accent-color: var(--toggle-purple); cursor: pointer; }
-        #file-input, #shortcut-image-input { display: none; }
-
-        /* --- MODALS & TOASTS --- */
-        .modal-overlay {
-            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(5, 8, 15, 0.65); justify-content: center; align-items: center;
-            z-index: 600; backdrop-filter: blur(6px);
-        }
-        .add-site-modal {
-            background: rgba(22, 28, 45, 0.94); backdrop-filter: blur(20px);
-            border: 1px solid var(--glass-border-hover); padding: 26px; border-radius: 18px;
-            width: 390px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), var(--glass-specular); box-sizing: border-box;
-        }
-        .modal-header-add { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
-        .modal-header-add h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text-color); }
-        .modal-header-add button { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; }
-        .input-group { margin-bottom: 18px; }
-        .input-group label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 8px; color: var(--text-muted); }
-        .input-group input {
-            width: 100%; padding: 12px 14px; border-radius: 10px;
-            border: 1px solid var(--glass-border); background-color: rgba(11, 15, 25, 0.7);
-            color: var(--text-color); font-family: inherit; font-size: 14px; box-sizing: border-box; outline: none;
-        }
-        .input-group input:focus { border-color: var(--accent-purple); box-shadow: 0 0 0 3px rgba(184, 155, 248, 0.18); }
-        .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; }
-        .modal-actions button { padding: 10px 20px; border-radius: 50px; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-        .btn-cancel { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--glass-border); color: var(--text-color); cursor: pointer; }
-        .btn-cancel:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--glass-border-hover); }
-        .btn-save { background: var(--toggle-purple); border: none; color: white; }
-
-        .toast-container {
-            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
-            z-index: 1200; display: flex; flex-direction: column; gap: 10px; pointer-events: none;
-        }
-        .toast {
-            background: rgba(20, 26, 42, 0.94); backdrop-filter: blur(16px);
-            border: 1px solid var(--glass-border-hover); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-            color: var(--text-color); padding: 10px 18px; border-radius: 50px;
-            font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 12px; pointer-events: auto;
-        }
-        .toast-undo-btn {
-            background: var(--toggle-purple); color: white; border: none;
-            border-radius: 20px; padding: 4px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
-        }
-    </style>
+    <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/blue-hour.webp" as="image">
+    <script defer src="github-sync.js"></script>
+    <script defer src="startpage.js"></script>
 </head>
 <body>
-
     <div class="bg-layer" id="bg-layer"></div>
     <div class="bg-overlay" id="bg-overlay"></div>
 
-    <!-- TABLISS BOTTOM-LEFT CONTROLS -->
-    <div class="tabliss-controls" id="tabliss-controls">
-        <button type="button" class="tabliss-btn" id="next-wp-btn" onclick="nextTablissWallpaper()">↻ Next</button>
-        <button type="button" class="tabliss-btn" id="lock-wp-btn" onclick="toggleLockWallpaper()">🔓 Rotate</button>
-        <button type="button" class="tabliss-btn" id="zen-mode-btn" onclick="toggleZenMode()">👁️ Zen</button>
-        <span class="tabliss-credit" id="tabliss-credit">Tabliss Official</span>
-    </div>
-
     <!-- SHORTCUT CONTEXT MENU -->
     <div class="custom-context-menu" id="context-menu">
-        <div class="menu-item" onclick="executeMenuAction('new-tab')">Open in new tab</div>
-        <div class="menu-item" onclick="executeMenuAction('new-window')">Open in new window</div>
-        <div class="menu-item" onclick="executeMenuAction('private')">Open in new private window</div>
+        <button class="menu-item" onclick="executeMenuAction('new-tab')">Open in new tab</button>
+        <button class="menu-item" onclick="executeMenuAction('new-window')">Open in new window</button>
+        <button class="menu-item" onclick="executeMenuAction('private')">Open in new private window</button>
         <div class="context-divider"></div>
-        <div class="menu-item" onclick="executeMenuAction('edit')">Edit</div>
-        <div class="menu-item" onclick="executeMenuAction('image')">Set custom image</div>
+        <button class="menu-item" onclick="executeMenuAction('edit')">Edit</button>
+        <button class="menu-item" onclick="executeMenuAction('image')">Set custom image</button>
         <div class="context-divider"></div>
-        <div class="menu-item" onclick="executeMenuAction('delete')" style="color: #ff5b5b;">Move to Trash</div>
+        <button class="menu-item" onclick="executeMenuAction('delete')" style="color: #ff5b5b;">Move to Trash</button>
     </div>
     <input type="file" id="shortcut-image-input" accept="image/*" onchange="applyCustomImage(event)">
 
@@ -666,109 +31,124 @@
     <div class="sidebar-hitbox" id="sb-hitbox"></div>
     <div class="left-sidebar auto-hide" id="left-sidebar"></div>
 
-    <!-- CLOCK & DATE WIDGET -->
-    <div class="time-widget" id="time-widget">
-        <div class="time-row">
-            <span class="time-main" id="time-h">12:00</span><span class="time-ampm" id="time-ampm">PM</span>
-        </div>
-        <div class="date-sub" id="date-sub">Loading date...</div>
-    </div>
-    
-    <!-- WEATHER WIDGET -->
-    <div class="weather-widget" id="weather-widget">
-        <div class="weather-header">
-            <span id="weather-loc-name">Lee's Summit</span>
-            <div class="weather-menu-trigger" id="weather-menu-btn" onclick="toggleWeatherMenu(event)" title="Weather Options">
-                <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+    <header>
+        <div class="time-widget" id="time-widget">
+            <div class="time-row">
+                <span id="time-h"></span><span id="time-ampm"></span>
             </div>
+            <div id="date-sub"><span id="greeting"></span><span id="date"></span></div>
+        </div>
+        <div class="weather-widget" id="weather-widget">
+            <button class="weather-body" id="weather-menu-btn" onclick="toggleWeatherMenu(event)" aria-label="Weather options" aria-expanded="false">
+                <svg id="w-icon" aria-hidden="true"><use href="#i-cloud-sun"/></svg>
+                <span id="w-temp"></span>
+                <span class="weather-details">
+                    <span id="w-cond">Updating…</span>
+                    <span id="w-highlow"></span>
+                </span>
+            </button>
+            <button class="weather-location" onclick="toggleWeatherMenu(event)">
+                <svg aria-hidden="true"><use href="#i-map-pin"/></svg><span id="weather-loc-name">Lee's Summit</span><svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
+            </button>
             <div class="weather-dropdown" id="weather-dropdown">
-                <div onclick="toggleWeatherUnit(event)">Switch to Celsius</div>
-                <div onclick="openWeatherLocModal(event)">Change location</div>
+                <button onclick="toggleWeatherUnit(event)">Switch to Celsius</button>
+                <button onclick="openWeatherLocModal(event)">Change location</button>
             </div>
         </div>
-        <div class="weather-body">
-            <div class="weather-icon-box" id="w-icon">⛅</div>
-            <div class="weather-details">
-                <span class="weather-temp" id="w-temp">--°</span>
-                <span class="weather-cond" id="w-cond">Updating...</span>
-                <span class="weather-highlow" id="w-highlow">↑--° ↓--°</span>
-            </div>
-        </div>
-    </div>
+    </header>
 
-    <!-- MAIN CONTENT -->
-    <div class="content-container" id="main-content">
-        <div class="grid" id="shortcut-grid"></div>
-        
+    <main id="main-content">
         <div class="search-container">
             <form id="search-form" onsubmit="handleSearchSubmit(event)">
-                <div class="search-wrapper">
-                    <button type="button" class="engine-btn" id="engine-btn" onclick="toggleEngineMenu(event)">
-                        <span id="engine-label">G</span> ▾
-                    </button>
-                    <input type="text" id="search-input" class="search-box" placeholder="Search the web or filter shortcuts..." autofocus autocomplete="off" oninput="filterShortcutsLive(this.value)" onkeydown="handleSearchKeydown(event)">
-                    <span class="search-kbd">/</span>
-                </div>
+                <button aria-label="Search" class="submit-search"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+                <input type="text" id="search-input" placeholder="Search the web or shortcuts" aria-label="Search the web or shortcuts" autofocus autocomplete="off" oninput="filterShortcutsLive(this.value)" onkeydown="handleSearchKeydown(event)">
+                <button type="button" id="engine-btn" onclick="toggleEngineMenu(event)" aria-label="Choose search engine" aria-expanded="false">
+                    <span id="engine-label"></span><svg aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                </button>
             </form>
             <div class="engine-dropdown" id="engine-dropdown">
-                <div onclick="setSearchEngine('google')"><span>Google</span><small>!g</small></div>
-                <div onclick="setSearchEngine('ddg')"><span>DuckDuckGo</span><small>!ddg</small></div>
-                <div onclick="setSearchEngine('youtube')"><span>YouTube</span><small>!yt</small></div>
-                <div onclick="setSearchEngine('github')"><span>GitHub</span><small>!gh</small></div>
-                <div onclick="setSearchEngine('perplexity')"><span>Perplexity AI</span><small>!ai</small></div>
+                <button onclick="setSearchEngine('google')"><span>Google</span><small>!g</small></button>
+                <button onclick="setSearchEngine('ddg')"><span>DuckDuckGo</span><small>!ddg</small></button>
+                <button onclick="setSearchEngine('youtube')"><span>YouTube</span><small>!yt</small></button>
+                <button onclick="setSearchEngine('github')"><span>GitHub</span><small>!gh</small></button>
+                <button onclick="setSearchEngine('perplexity')"><span>Perplexity AI</span><small>!ai</small></button>
             </div>
         </div>
-    </div>
+        <div class="grid" id="shortcut-grid"></div>
+    </main>
+
+    <footer>
+        <div class="tabliss-controls" id="tabliss-controls">
+            <button id="next-wp-btn" onclick="nextTablissWallpaper()" aria-label="Next wallpaper" title="Next wallpaper"><svg aria-hidden="true"><use href="#i-image"/></svg><span id="tabliss-credit">Blue Hour</span><svg aria-hidden="true"><use href="#i-skip-forward"/></svg></button>
+            <button id="lock-wp-btn" onclick="toggleLockWallpaper()" aria-label="Lock wallpaper"><svg aria-hidden="true"><use href="#i-lock-keyhole-open"/></svg></button>
+        </div>
+        <div class="utilities">
+            <button aria-label="Zen" id="zen-mode-btn" onclick="toggleZenMode()"><svg aria-hidden="true"><use href="#i-maximize"/></svg><span>Zen</span></button>
+            <button aria-label="Customize" class="customize-btn" onclick="toggleMenu(event)"><svg aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span>Customize</span></button>
+        </div>
+    </footer>
 
     <!-- CUSTOMIZE PANEL -->
-    <button type="button" class="customize-btn" onclick="toggleMenu(event)">✦ Customize</button>
-    <div class="side-panel" id="side-panel">
+    <aside class="side-panel" id="side-panel" inert>
         <div class="panel-header">
-            <span class="panel-title">Customize Startpage</span>
-            <button type="button" class="close-btn" onclick="toggleMenu(event)">✕</button>
+            <span class="panel-title">Customize</span>
+            <button type="button" class="close-btn" aria-label="Close settings" onclick="toggleMenu(event)">✕</button>
         </div>
-        
+
+        <details id="github-settings">
+            <summary><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub sync <span id="sync-summary">Local only</span></summary>
+            <p>New shortcuts go to <strong>Sivateja997/My_Startpage</strong> on main. Names and full URLs will be visible to anyone who can read the repository and its history.</p>
+            <div id="pending-sites"></div>
+            <form id="github-connect" autocomplete="off">
+                <p>Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained token</a> limited to this repository with Contents read and write access. It stays in memory until reload or disconnect.</p>
+                <input class="panel-input" type="password" id="github-token" aria-label="GitHub token" placeholder="Fine-grained access token" autocomplete="off" required>
+                <button class="btn-save" id="connect-button">Connect</button>
+            </form>
+            <button class="btn-cancel" id="disconnect-button" hidden>Disconnect</button>
+            <button class="btn-save" id="retry-button" hidden>Sync pending</button>
+            <p id="sync-status" role="status"></p>
+        </details>
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-sidebar" checked onchange="applySettings()"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="toggle-sidebar" aria-label="Show sidebar" checked onchange="applySettings()"></label>
             <div class="setting-text"><span>Show sidebar</span></div>
         </div>
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-sidebar-auto" checked onchange="applySettings()"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="toggle-sidebar-auto" aria-label="Auto-hide sidebar" checked onchange="applySettings()"></label>
             <div class="setting-text"><span>Auto-hide sidebar</span></div>
         </div>
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-24h" onchange="applySettings()"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="toggle-24h" aria-label="24-Hour Clock" onchange="applySettings()"></label>
             <div class="setting-text"><span>24-Hour Clock</span><small>Use military time format</small></div>
         </div>
         <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 18px 0;">
 
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-wp" checked onchange="applySettings()"><span class="slider"></span></label>
-            <div class="setting-text"><span>Background Wallpaper</span><small>Tabliss 4K, Custom File, or Mesh</small></div>
+            <label class="switch"><input type="checkbox" id="toggle-wp" aria-label="Background Wallpaper" checked onchange="applySettings()"></label>
+            <div class="setting-text"><span>Background Wallpaper</span><small>Landscape, custom file, or mesh</small></div>
         </div>
 
         <div class="wp-controls-box" id="wp-controls-box">
             <div class="wp-grid">
                 <div class="wp-container">
-                    <div class="wp-item wp-tabliss active-mode" id="mode-tabliss" onclick="selectWallpaperMode('tabliss')">🏞️</div>
-                    <div class="wp-label">Tabliss 4K</div>
+                    <button aria-label="Landscapes" class="wp-item wp-tabliss active-mode" id="mode-tabliss" onclick="selectWallpaperMode('tabliss')"><svg aria-hidden="true"><use href="#i-mountain-snow"/></svg></button>
+                    <div class="wp-label">Landscapes</div>
                 </div>
                 <div class="wp-container">
-                    <div class="wp-item wp-add" id="mode-custom" onclick="document.getElementById('file-input').click()">+</div>
+                    <button aria-label="Upload image" class="wp-item wp-add" id="mode-custom" onclick="document.getElementById('file-input').click()">+</button>
                     <div class="wp-label">Upload Image</div>
                     <input type="file" id="file-input" accept="image/*" onchange="setCustomWallpaper(event)">
                 </div>
                 <div class="wp-container">
-                    <div class="wp-item wp-mesh" id="mode-mesh" onclick="selectWallpaperMode('mesh')">✦</div>
+                    <button aria-label="Mesh dark" class="wp-item wp-mesh" id="mode-mesh" onclick="selectWallpaperMode('mesh')">✦</button>
                     <div class="wp-label">Mesh Dark</div>
                 </div>
             </div>
 
             <div id="tabliss-settings-group">
                 <div class="panel-control-group">
-                    <label><span>Rotation Frequency</span></label>
+                    <label for="wp-frequency"><span>Rotation Frequency</span></label>
                     <select class="panel-select" id="wp-frequency" onchange="applySettings()">
-                        <option value="15min">Every 15 Minutes (Tabliss Default)</option>
+                        <option value="15min">Every 15 minutes</option>
                         <option value="newtab">Every New Tab</option>
                         <option value="hourly">Every Hour</option>
                         <option value="daily">Daily</option>
@@ -777,79 +157,74 @@
                 </div>
 
                 <div class="panel-control-group">
-                    <label><span>Optional Unsplash Access Key</span></label>
-                    <input type="password" class="panel-input" id="unsplash-key" placeholder="Leave blank for built-in Tabliss 4K pool" onchange="applySettings()">
+                    <label for="unsplash-key"><span>Optional Unsplash Access Key</span></label>
+                    <input type="password" class="panel-input" id="unsplash-key" placeholder="Leave blank for built-in landscapes" onchange="applySettings()">
                 </div>
             </div>
 
             <div class="panel-control-group">
-                <label><span>Blur</span><span id="blur-val">0px</span></label>
-                <input type="range" class="panel-range" id="wp-blur" min="0" max="24" value="0" oninput="applyVisualFilters()">
+                <label for="wp-blur"><span>Blur</span><span id="blur-val">0px</span></label>
+                <input type="range" class="panel-range" id="wp-blur" min="0" max="24" value="0" oninput="applyVisualFilters()" onchange="savePreferences()">
             </div>
 
             <div class="panel-control-group">
-                <label><span>Dimness</span><span id="dim-val">25%</span></label>
-                <input type="range" class="panel-range" id="wp-dim" min="0" max="85" value="25" oninput="applyVisualFilters()">
+                <label for="wp-dim"><span>Dimness</span><span id="dim-val">14%</span></label>
+                <input type="range" class="panel-range" id="wp-dim" min="0" max="85" value="14" oninput="applyVisualFilters()" onchange="savePreferences()">
             </div>
         </div>
 
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-weather" checked onchange="applySettings()"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="toggle-weather" aria-label="Weather" checked onchange="applySettings()"></label>
             <div class="setting-text"><span>Weather</span><small>Today's forecast at a glance</small></div>
         </div>
-        
+
         <div class="setting-row" style="margin-top: 16px;">
-            <label class="switch"><input type="checkbox" id="toggle-shortcuts" checked onchange="applySettings()"><span class="slider"></span></label>
+            <label class="switch"><input type="checkbox" id="toggle-shortcuts" aria-label="Main Shortcuts" checked onchange="applySettings()"></label>
             <div class="setting-text"><span>Main Shortcuts</span></div>
         </div>
         <div class="setting-row">
-            <label class="switch"><input type="checkbox" id="toggle-svg-icons" onchange="applySettings()"><span class="slider"></span></label>
-            <div class="setting-text"><span>Minimalist SVG Icons</span><small>Unified white Simple Icons</small></div>
+            <label class="switch"><input type="checkbox" id="toggle-svg-icons" aria-label="Monochrome icons" onchange="applySettings()"></label>
+            <div class="setting-text"><span>Monochrome icons</span><small>Use white symbols instead of site favicons</small></div>
         </div>
         <div style="margin-left: 57px; margin-bottom: 18px;">
-            <button type="button" class="btn-cancel" style="padding: 7px 14px; font-size: 11.5px; border-radius: 20px;" onclick="resetSort()">Sort Alphabetically</button>
+            <button type="button" class="btn-cancel" onclick="resetSort()">Sort Alphabetically</button>
         </div>
 
         <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 18px 0;">
-        <div class="setting-row">
-            <div class="setting-text">
-                <span>GitHub `data.json` Sync</span>
-                <small>Auto-detects repo commits & exports</small>
-            </div>
+        <div class="backup-actions">
+            <button class="btn-cancel" onclick="exportData()">Export data.json</button>
+            <button class="btn-cancel" onclick="document.getElementById('import-file').click()">Import</button>
+            <button class="btn-cancel" onclick="loadFromGitHubJSON(true)">Reload data.json</button>
+            <input type="file" id="import-file" hidden accept=".json" onchange="importData(event)">
         </div>
-        <div style="margin-left: 57px; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;">
-            <button type="button" class="btn-cancel" style="padding: 7px 14px; font-size: 11.5px; border-radius: 20px;" onclick="exportData()">⬇️ Export data.json</button>
-            <button type="button" class="btn-cancel" style="padding: 7px 14px; font-size: 11.5px; border-radius: 20px;" onclick="document.getElementById('import-file').click()">⬆️ Import</button>
-            <button type="button" class="btn-cancel" style="padding: 7px 14px; font-size: 11.5px; border-radius: 20px;" onclick="loadFromGitHubJSON(true)">🔄 Force Sync GitHub</button>
-            <input type="file" id="import-file" style="display:none" accept=".json" onchange="importData(event)">
-        </div>
-    </div>
+    </aside>
 
     <!-- ADD/EDIT SITE MODAL -->
     <div class="modal-overlay" id="add-site-overlay">
-        <div class="add-site-modal" onclick="event.stopPropagation()">
+        <div class="add-site-modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
             <div class="modal-header-add">
                 <h3 id="modal-title">Add site</h3>
                 <button type="button" onclick="closeAddModal()">✕</button>
             </div>
-            <div class="input-group"><label>Name</label><input type="text" id="new-site-name" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
-            <div class="input-group"><label>URL</label><input type="text" id="new-site-url" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
+            <div class="input-group"><label for="new-site-name">Name</label><input type="text" id="new-site-name" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
+            <div class="input-group"><label for="new-site-url">URL</label><input type="text" id="new-site-url" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
+            <label id="sync-choice"><input type="checkbox" id="sync-site" checked><span id="sync-label"></span></label>
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" onclick="closeAddModal()">Cancel</button>
                 <button type="button" class="btn-save" onclick="saveNewSite()">Save changes</button>
             </div>
         </div>
     </div>
-    
+
     <!-- WEATHER LOCATION MODAL -->
     <div class="modal-overlay" id="weather-loc-overlay">
-        <div class="add-site-modal" onclick="event.stopPropagation()">
+        <div class="add-site-modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
             <div class="modal-header-add">
                 <h3>Change location</h3>
                 <button type="button" onclick="closeWeatherLocModal()">✕</button>
             </div>
             <div class="input-group">
-                <label>City Name</label>
+                <label for="new-weather-loc">City name</label>
                 <input type="text" id="new-weather-loc" placeholder="e.g. Kansas City" autocomplete="off" onkeydown="handleEnter(event, 'weather')">
             </div>
             <div class="modal-actions">
@@ -859,1027 +234,188 @@
         </div>
     </div>
 
-    <div class="toast-container" id="toast-container"></div>
-
-    <script>
-        // --- 0. BUILT-IN DEFAULT SHORTCUTS & TABLISS 4K POOL (NEVER ALLOWS EMPTY SCREEN) ---
-        const DEFAULT_MAIN_SHORTCUTS = [
-            { name: "1337x", url: "https://1337x.to", customImg: "" },
-            { name: "Amazon", url: "https://www.amazon.com", customImg: "" },
-            { name: "Apple TV", url: "https://tv.apple.com", customImg: "" },
-            { name: "Cineby", url: "https://www.cineby.app", customImg: "" },
-            { name: "Copart", url: "https://www.copart.com", customImg: "" },
-            { name: "Credit Karma", url: "https://www.creditkarma.com", customImg: "" },
-            { name: "Disney+", url: "https://www.disneyplus.com", customImg: "" },
-            { name: "Equip-Bid", url: "https://www.equip-bid.com", customImg: "" },
-            { name: "Evergy", url: "https://www.evergy.com", customImg: "" },
-            { name: "Facebook", url: "https://www.facebook.com", customImg: "" },
-            { name: "Gmail", url: "https://mail.google.com", customImg: "" },
-            { name: "HBO Max", url: "https://play.max.com", customImg: "" },
-            { name: "Hulu", url: "https://www.hulu.com", customImg: "" },
-            { name: "KC Water", url: "https://www.kcwater.us", customImg: "" },
-            { name: "Lucid Trading", url: "https://lucidtrading.com", customImg: "" },
-            { name: "Netflix", url: "https://www.netflix.com", customImg: "" },
-            { name: "Nyaa Anime", url: "https://nyaa.si", customImg: "" },
-            { name: "Ola Movies", url: "https://olamovies.top", customImg: "" },
-            { name: "Outlook", url: "https://outlook.live.com", customImg: "" },
-            { name: "PSA", url: "https://psa.wf", customImg: "" },
-            { name: "RARBG Dump", url: "https://rarbgdump.com", customImg: "" },
-            { name: "Seedr", url: "https://www.seedr.cc", customImg: "" },
-            { name: "Spire", url: "https://www.spireenergy.com", customImg: "" },
-            { name: "TamilMV", url: "https://www.1tamilmv.tf", customImg: "" },
-            { name: "Walmart", url: "https://www.walmart.com", customImg: "" },
-            { name: "WhatsApp", url: "https://web.whatsapp.com", customImg: "" },
-            { name: "YIFY Movies", url: "https://yts.mx", customImg: "" },
-            { name: "YouTube", url: "https://www.youtube.com", customImg: "" },
-            { name: "YouTube Music", url: "https://music.youtube.com", customImg: "" }
-        ];
-
-        const DEFAULT_SB_SHORTCUTS = [
-            { url: "https://messenger.com" },
-            { url: "https://web.whatsapp.com" },
-            { url: "https://open.spotify.com" }
-        ];
-
-        const TABLISS_WALLPAPERS = [
-            { url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=2560&q=85", credit: "Bailey Zindel • Yosemite Valley" },
-            { url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=2560&q=85", credit: "v2osk • Misty Highlands" },
-            { url: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=2560&q=85", credit: "David Marcu • Ciucaș Peak" },
-            { url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2560&q=85", credit: "Pietro De Grandi • Pragser Wildsee" },
-            { url: "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=2560&q=85", credit: "Benjamin Voros • Starry Mountains" },
-            { url: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=2560&q=85", credit: "Kalen Emsley • Mountain Valley" },
-            { url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=2560&q=85", credit: "Sean Oulashin • Tropical Coast" },
-            { url: "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=2560&q=85", credit: "Matt Hardy • Ocean Waves" },
-            { url: "https://images.unsplash.com/photo-1493246507139-91e8fad9978e?auto=format&fit=crop&w=2560&q=85", credit: "Garrett Parker • Moraine Lake" },
-            { url: "https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=2560&q=85", credit: "Sergei Akulich • Deep Forest" },
-            { url: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=2560&q=85", credit: "Robert Lukeman • Green Crag" },
-            { url: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=2560&q=85", credit: "Lukasz Szmigiel • Sunlit Woods" },
-            { url: "https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=2560&q=85", credit: "Mark Boss • Desert Dunes" },
-            { url: "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=2560&q=85", credit: "Blake Verdoorn • Multnomah Falls" },
-            { url: "https://images.unsplash.com/photo-1475924156734-496f6cac6ec1?auto=format&fit=crop&w=2560&q=85", credit: "Quino Al • Golden Horizon" },
-            { url: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=2560&q=85", credit: "Vincent Guth • Aurora Borealis" }
-        ];
-
-        const MESH_GRADIENT = `
-            radial-gradient(at 15% 15%, rgba(92, 85, 233, 0.22) 0px, transparent 50%),
-            radial-gradient(at 85% 18%, rgba(144, 89, 255, 0.18) 0px, transparent 50%),
-            radial-gradient(at 50% 85%, rgba(56, 189, 248, 0.12) 0px, transparent 55%)
-        `;
-
-        // Safe JSON parser that never crashes the script
-        function safeParse(str, fallback) {
-            if (!str) return fallback;
-            try {
-                const parsed = JSON.parse(str);
-                return (parsed !== null && parsed !== undefined) ? parsed : fallback;
-            } catch (e) {
-                return fallback;
-            }
-        }
-
-        // --- 1. SAFE INDEXED-DB WITH TIMEOUT ---
-        const DB_NAME = 'MyStartpageDB';
-        const DB_STORE = 'settings';
-
-        function openDB() {
-            return new Promise((resolve, reject) => {
-                const timer = setTimeout(() => reject(new Error('DB timeout')), 1200);
-                try {
-                    const req = indexedDB.open(DB_NAME, 1);
-                    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
-                    req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
-                    req.onerror = () => { clearTimeout(timer); reject(req.error); };
-                } catch (err) {
-                    clearTimeout(timer);
-                    reject(err);
-                }
-            });
-        }
-
-        async function dbSet(key, value) {
-            try {
-                const db = await openDB();
-                return new Promise((resolve, reject) => {
-                    const tx = db.transaction(DB_STORE, 'readwrite');
-                    tx.objectStore(DB_STORE).put(value, key);
-                    tx.oncomplete = () => resolve();
-                    tx.onerror = () => reject(tx.error);
-                });
-            } catch (e) {
-                try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch(err){}
-            }
-        }
-
-        async function dbGet(key) {
-            try {
-                const db = await openDB();
-                return new Promise((resolve, reject) => {
-                    const tx = db.transaction(DB_STORE, 'readonly');
-                    const req = tx.objectStore(DB_STORE).get(key);
-                    req.onsuccess = () => resolve(req.result);
-                    req.onerror = () => reject(req.error);
-                });
-            } catch (e) {
-                return safeParse(localStorage.getItem(key), null);
-            }
-        }
-
-        // --- 2. STATE INITIALIZATION ---
-        let prefs = {
-            wpOn: true,
-            wpMode: 'tabliss',
-            wpFreq: '15min',
-            wpBlur: 0,
-            wpDim: 25,
-            unsplashKey: '',
-            weatherOn: true,
-            shortcutsOn: true,
-            sbOn: true,
-            sbAuto: true,
-            manualSort: false,
-            svgIcons: false,
-            use24h: false,
-            searchEngine: 'google',
-            ...safeParse(localStorage.getItem('myPrefs'), {})
-        };
-
-        let weatherPrefs = {
-            lat: 38.9136,
-            lon: -94.3788,
-            name: "Lee's Summit",
-            unit: "fahrenheit",
-            ...safeParse(localStorage.getItem('myWeatherPrefs'), {})
-        };
-
-        let localMain = safeParse(localStorage.getItem('myShortcuts'), null);
-        let mainShortcuts = (Array.isArray(localMain) && localMain.length > 0) ? localMain : [...DEFAULT_MAIN_SHORTCUTS];
-
-        let localSb = safeParse(localStorage.getItem('mySbShortcuts'), null);
-        let sbShortcuts = (Array.isArray(localSb) && localSb.length > 0) ? localSb : [...DEFAULT_SB_SHORTCUTS];
-
-        const SEARCH_ENGINES = {
-            google: { label: 'G', name: 'Google', url: 'https://www.google.com/search?q=' },
-            ddg: { label: 'DDG', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
-            youtube: { label: 'YT', name: 'YouTube', url: 'https://www.youtube.com/results?search_query=' },
-            github: { label: 'GH', name: 'GitHub', url: 'https://github.com/search?q=' },
-            perplexity: { label: 'AI', name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=' }
-        };
-
-        const SIMPLE_ICON_SLUGS = {
-            'youtube.com': 'youtube',
-            'music.youtube.com': 'youtubemusic',
-            'netflix.com': 'netflix',
-            'mail.google.com': 'gmail',
-            'amazon.com': 'amazon',
-            'tv.apple.com': 'appletv',
-            'disneyplus.com': 'disneyplus',
-            'facebook.com': 'facebook',
-            'play.max.com': 'hbomax',
-            'hulu.com': 'hulu',
-            'outlook.live.com': 'microsoftoutlook',
-            'walmart.com': 'walmart',
-            'web.whatsapp.com': 'whatsapp',
-            'messenger.com': 'messenger',
-            'open.spotify.com': 'spotify'
-        };
-
-        const DOTS_SVG = `<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
-        const CLOSE_SVG = `<svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/></svg>`;
-
-        function showToast(message, undoCallback = null) {
-            const container = document.getElementById('toast-container');
-            if (!container) return;
-            container.innerHTML = '';
-            const toast = document.createElement('div');
-            toast.className = 'toast';
-            toast.innerHTML = `<span>${message}</span>`;
-
-            if (undoCallback) {
-                const btn = document.createElement('button');
-                btn.className = 'toast-undo-btn';
-                btn.innerText = 'Undo';
-                btn.onclick = () => { undoCallback(); toast.remove(); };
-                toast.appendChild(btn);
-            }
-            container.appendChild(toast);
-            setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4500);
-        }
-
-        // --- 3. CLOCK & WEATHER (RUNS IMMEDIATELY) ---
-        function updateClock() {
-            const now = new Date();
-            let rawHours = now.getHours();
-            let minutes = now.getMinutes();
-            let ampm = rawHours >= 12 ? 'PM' : 'AM';
-            let displayHours = rawHours;
-
-            const ampmEl = document.getElementById('time-ampm');
-            if (!prefs.use24h) {
-                displayHours = rawHours % 12 || 12;
-                ampmEl.style.display = 'inline';
-                ampmEl.innerText = ampm;
-            } else {
-                displayHours = rawHours < 10 ? '0' + rawHours : rawHours;
-                ampmEl.style.display = 'none';
-            }
-
-            minutes = minutes < 10 ? '0' + minutes : minutes;
-            document.getElementById('time-h').innerText = `${displayHours}:${minutes}`;
-
-            let greeting = 'Good evening';
-            if (rawHours < 12) greeting = 'Good morning';
-            else if (rawHours < 18) greeting = 'Good afternoon';
-
-            const dateStr = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-            document.getElementById('date-sub').innerText = `${greeting} • ${dateStr}`;
-        }
-
-        function mapWmoWeather(code, isDay) {
-            if (code === 0) return { icon: isDay ? '☀️' : '🌙', label: 'Clear Sky' };
-            if (code === 1 || code === 2) return { icon: isDay ? '⛅' : '☁️', label: 'Partly Cloudy' };
-            if (code === 3) return { icon: '☁️', label: 'Overcast' };
-            if (code === 45 || code === 48) return { icon: '🌫️', label: 'Foggy' };
-            if (code >= 51 && code <= 67) return { icon: '🌧️', label: 'Rain' };
-            if (code >= 71 && code <= 77) return { icon: '❄️', label: 'Snow' };
-            if (code >= 80 && code <= 82) return { icon: '🌦️', label: 'Showers' };
-            if (code >= 95) return { icon: '⛈️', label: 'Thunderstorm' };
-            return { icon: '⛅', label: 'Fair' };
-        }
-
-        function fetchWeather() {
-            document.getElementById('weather-loc-name').innerText = weatherPrefs.name || "Lee's Summit";
-            fetch(`https://api.open-meteo.com/v1/forecast?latitude=${weatherPrefs.lat}&longitude=${weatherPrefs.lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min&temperature_unit=${weatherPrefs.unit}&timezone=auto`)
-            .then(res => res.json())
-            .then(data => {
-                if (!data || !data.current_weather) return;
-                const cw = data.current_weather;
-                const temp = Math.round(cw.temperature);
-                const high = Math.round(data.daily.temperature_2m_max[0]);
-                const low = Math.round(data.daily.temperature_2m_min[0]);
-                const unitSymbol = weatherPrefs.unit === 'fahrenheit' ? '°F' : '°C';
-                const wmo = mapWmoWeather(cw.weathercode, cw.is_day !== 0);
-
-                document.getElementById('w-icon').innerText = wmo.icon;
-                document.getElementById('w-temp').innerText = `${temp}${unitSymbol}`;
-                document.getElementById('w-cond').innerText = wmo.label;
-                document.getElementById('w-highlow').innerText = `↑${high}° ↓${low}°`;
-                document.querySelector('#weather-dropdown div:nth-child(1)').innerText = weatherPrefs.unit === 'fahrenheit' ? 'Switch to Celsius' : 'Switch to Fahrenheit';
-            })
-            .catch(() => {
-                document.getElementById('w-cond').innerText = 'Offline';
-            });
-        }
-
-        // --- 4. TABLISS WALLPAPER ENGINE ---
-        function getRotationIntervalMs(freq) {
-            if (freq === 'newtab') return 0;
-            if (freq === '15min') return 15 * 60 * 1000;
-            if (freq === 'hourly') return 60 * 60 * 1000;
-            if (freq === 'daily') return 24 * 60 * 60 * 1000;
-            return Infinity;
-        }
-
-        async function resolveTablissWallpaper(forceNext = false) {
-            let state = safeParse(localStorage.getItem('myTablissState'), {
-                index: 0,
-                lastChanged: 0,
-                liveUrl: null,
-                liveCredit: null
-            });
-
-            const now = Date.now();
-            const interval = getRotationIntervalMs(prefs.wpFreq);
-            const shouldRotate = forceNext || (prefs.wpFreq !== 'locked' && (now - state.lastChanged >= interval));
-
-            if (shouldRotate || state.lastChanged === 0) {
-                if (prefs.unsplashKey && prefs.unsplashKey.trim().length > 10) {
-                    try {
-                        const res = await fetch(`https://api.unsplash.com/photos/random?collections=1053828&orientation=landscape&client_id=${prefs.unsplashKey.trim()}`);
-                        if (res.ok) {
-                            const data = await res.json();
-                            state.liveUrl = data.urls.full || data.urls.regular;
-                            state.liveCredit = `${data.user.name} • Tabliss Official`;
-                            state.lastChanged = now;
-                            localStorage.setItem('myTablissState', JSON.stringify(state));
-                            return { url: state.liveUrl, credit: state.liveCredit };
-                        }
-                    } catch (e) {}
-                }
-                state.index = ( (state.index || 0) + 1 ) % TABLISS_WALLPAPERS.length;
-                state.liveUrl = null;
-                state.liveCredit = null;
-                state.lastChanged = now;
-                localStorage.setItem('myTablissState', JSON.stringify(state));
-            }
-
-            if (state.liveUrl) return { url: state.liveUrl, credit: state.liveCredit };
-            return TABLISS_WALLPAPERS[(state.index || 0) % TABLISS_WALLPAPERS.length];
-        }
-
-        async function nextTablissWallpaper() {
-            prefs.wpMode = 'tabliss';
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            const item = await resolveTablissWallpaper(true);
-            document.getElementById('bg-layer').style.backgroundImage = `url('${item.url}')`;
-            document.getElementById('tabliss-credit').innerText = item.credit;
-            updateModeHighlight();
-        }
-
-        function toggleLockWallpaper() {
-            prefs.wpFreq = (prefs.wpFreq === 'locked') ? '15min' : 'locked';
-            document.getElementById('wp-frequency').value = prefs.wpFreq;
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            updateLockButtonUI();
-            showToast(prefs.wpFreq === 'locked' ? 'Wallpaper locked' : 'Wallpaper rotation resumed');
-        }
-
-        function toggleZenMode() {
-            document.body.classList.toggle('zen-mode');
-            const isZen = document.body.classList.contains('zen-mode');
-            const btn = document.getElementById('zen-mode-btn');
-            btn.style.borderColor = isZen ? 'var(--accent-purple)' : 'var(--glass-border)';
-            btn.innerText = isZen ? '👁️ Exit Zen' : '👁️ Zen';
-        }
-
-        function updateLockButtonUI() {
-            const btn = document.getElementById('lock-wp-btn');
-            if (!btn) return;
-            if (prefs.wpFreq === 'locked') {
-                btn.innerText = '🔒 Locked';
-                btn.style.borderColor = 'var(--accent-purple)';
-            } else {
-                btn.innerText = '🔓 Rotate';
-                btn.style.borderColor = 'var(--glass-border)';
-            }
-        }
-
-        function selectWallpaperMode(mode) {
-            prefs.wpMode = mode;
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            updateUI();
-        }
-
-        function updateModeHighlight() {
-            ['tabliss', 'custom', 'mesh'].forEach(m => {
-                const el = document.getElementById('mode-' + m);
-                if (el) el.classList.toggle('active-mode', prefs.wpMode === m);
-            });
-            const isTabliss = prefs.wpMode === 'tabliss';
-            document.getElementById('tabliss-settings-group').style.display = isTabliss ? 'block' : 'none';
-            document.getElementById('next-wp-btn').style.display = isTabliss ? 'flex' : 'none';
-            document.getElementById('lock-wp-btn').style.display = isTabliss ? 'flex' : 'none';
-            document.getElementById('tabliss-credit').style.display = isTabliss ? 'inline' : 'none';
-        }
-
-        function applyVisualFilters() {
-            prefs.wpBlur = parseInt(document.getElementById('wp-blur').value, 10) || 0;
-            prefs.wpDim = parseInt(document.getElementById('wp-dim').value, 10) || 0;
-            document.getElementById('blur-val').innerText = `${prefs.wpBlur}px`;
-            document.getElementById('dim-val').innerText = `${prefs.wpDim}%`;
-
-            const bgLayer = document.getElementById('bg-layer');
-            const bgOverlay = document.getElementById('bg-overlay');
-
-            bgLayer.style.filter = prefs.wpBlur > 0 ? `blur(${prefs.wpBlur}px)` : 'none';
-            bgLayer.style.transform = prefs.wpBlur > 0 ? 'scale(1.06)' : 'scale(1)';
-            bgOverlay.style.background = `rgba(0, 0, 0, ${prefs.wpDim / 100})`;
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-        }
-
-        // --- 5. SHORTCUTS & RENDERING ---
-        function getCleanDomain(url) {
-            return String(url || '').replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
-        }
-
-        function resolveIconUrl(sc) {
-            if (sc.customImg) return sc.customImg;
-            const cleanDomain = getCleanDomain(sc.url);
-            if (prefs.svgIcons) {
-                const slug = SIMPLE_ICON_SLUGS[cleanDomain] || cleanDomain.split('.')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
-                return `https://cdn.simpleicons.org/${slug}/f8fafc`;
-            }
-            return `https://www.google.com/s2/favicons?domain=${cleanDomain}&sz=128`;
-        }
-
-        function handleIconError(imgEl, fallbackUrl, labelText) {
-            if (!imgEl.dataset.triedFallback && fallbackUrl) {
-                imgEl.dataset.triedFallback = 'true';
-                imgEl.src = fallbackUrl;
-            } else {
-                const initials = (labelText || '?').trim().slice(0, 2);
-                const span = document.createElement('span');
-                span.className = 'icon-fallback';
-                span.innerText = initials;
-                imgEl.replaceWith(span);
-            }
-        }
-
-        function sortShortcutsAlphabetically() {
-            if (!prefs.manualSort && Array.isArray(mainShortcuts)) {
-                mainShortcuts.sort((a, b) => String(a.name || '').toLowerCase().localeCompare(String(b.name || '').toLowerCase()));
-            }
-        }
-
-        async function resetSort() {
-            prefs.manualSort = false;
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            sortShortcutsAlphabetically();
-            await persistShortcuts();
-            renderGrids();
-            showToast("Shortcuts sorted alphabetically");
-        }
-
-        async function persistShortcuts() {
-            try { localStorage.setItem('myShortcuts', JSON.stringify(mainShortcuts)); } catch(e){}
-            try { localStorage.setItem('mySbShortcuts', JSON.stringify(sbShortcuts)); } catch(e){}
-            await dbSet('myShortcuts', mainShortcuts);
-            await dbSet('mySbShortcuts', sbShortcuts);
-        }
-
-        let activeShortcutIndex = null;
-        let isEditing = false;
-        let targetList = 'main';
-        const contextMenu = document.getElementById('context-menu');
-        let draggedIndex = null;
-        let draggedType = null;
-
-        function renderGrids() {
-            const mGrid = document.getElementById('shortcut-grid');
-            if (!mGrid) return;
-            mGrid.innerHTML = '';
-
-            mainShortcuts.forEach((sc, index) => {
-                if (!sc || !sc.url) return;
-                const cleanDomain = getCleanDomain(sc.url);
-                const primarySrc = resolveIconUrl(sc);
-                const fallbackFavicon = `https://www.google.com/s2/favicons?domain=${cleanDomain}&sz=128`;
-                const safeName = String(sc.name || cleanDomain).replace(/'/g, "\\'");
-                const searchKey = String(sc.name || '').toLowerCase().replace(/"/g, '');
-
-                mGrid.innerHTML += `
-                    <div class="shortcut-wrapper" style="--i: ${index}" draggable="true" data-name="${searchKey}"
-                         oncontextmenu="openContextMenu(event, ${index})"
-                         ondragstart="handleDragStart(event, ${index}, 'main')"
-                         ondragover="handleDragOver(event)"
-                         ondragleave="handleDragLeave(event)"
-                         ondrop="handleDrop(event, ${index}, 'main')"
-                         ondragend="handleDragEnd(event)">
-                        <a href="${sc.url}" class="icon-box" draggable="false">
-                            <img src="${primarySrc}" draggable="false" onerror="handleIconError(this, '${fallbackFavicon}', '${safeName}')">
-                        </a>
-                        <div class="shortcut-label">${sc.name || cleanDomain}</div>
-                        <button type="button" class="menu-trigger" onclick="openContextMenu(event, ${index})" aria-label="Options">${DOTS_SVG}</button>
-                    </div>`;
-            });
-
-            mGrid.innerHTML += `
-                <div class="shortcut-wrapper" style="--i: ${mainShortcuts.length}" onclick="openAddModal('main')" style="cursor:pointer;">
-                    <div class="icon-box" style="border: 1.5px dashed rgba(255,255,255,0.22); background: rgba(255,255,255,0.03); font-size: 24px; color: #94a3b8; box-shadow: none;">+</div>
-                    <div class="shortcut-label">Add</div>
-                </div>`;
-
-            const sGrid = document.getElementById('left-sidebar');
-            if (!sGrid) return;
-            sGrid.innerHTML = '';
-            sbShortcuts.forEach((sc, index) => {
-                if (!sc || !sc.url) return;
-                const cleanDomain = getCleanDomain(sc.url);
-                const primarySrc = resolveIconUrl(sc);
-                const fallbackFavicon = `https://www.google.com/s2/favicons?domain=${cleanDomain}&sz=128`;
-                sGrid.innerHTML += `
-                    <div class="sb-item-wrapper" draggable="true"
-                         ondragstart="handleDragStart(event, ${index}, 'sidebar')"
-                         ondragover="handleDragOver(event)"
-                         ondragleave="handleDragLeave(event)"
-                         ondrop="handleDrop(event, ${index}, 'sidebar')"
-                         ondragend="handleDragEnd(event)">
-                        <a href="${sc.url}" class="sb-icon" draggable="false">
-                            <img src="${primarySrc}" draggable="false" onerror="handleIconError(this, '${fallbackFavicon}', '${cleanDomain}')">
-                        </a>
-                        <div class="sb-delete" onclick="deleteSidebarShortcut(${index})" title="Remove">${CLOSE_SVG}</div>
-                    </div>`;
-            });
-            sGrid.innerHTML += `<div class="sb-icon sb-add" onclick="openAddModal('sidebar')">+</div>`;
-        }
-
-        // --- 6. UI CONTROLS & SETTINGS ---
-        function syncToggles() {
-            document.getElementById('toggle-wp').checked = !!prefs.wpOn;
-            document.getElementById('toggle-weather').checked = !!prefs.weatherOn;
-            document.getElementById('toggle-shortcuts').checked = !!prefs.shortcutsOn;
-            document.getElementById('toggle-sidebar').checked = !!prefs.sbOn;
-            document.getElementById('toggle-sidebar-auto').checked = !!prefs.sbAuto;
-            document.getElementById('toggle-svg-icons').checked = !!prefs.svgIcons;
-            document.getElementById('toggle-24h').checked = !!prefs.use24h;
-            document.getElementById('wp-frequency').value = prefs.wpFreq || '15min';
-            document.getElementById('wp-blur').value = prefs.wpBlur || 0;
-            document.getElementById('wp-dim').value = (prefs.wpDim !== undefined) ? prefs.wpDim : 25;
-            document.getElementById('unsplash-key').value = prefs.unsplashKey || '';
-            const eng = SEARCH_ENGINES[prefs.searchEngine] || SEARCH_ENGINES.google;
-            document.getElementById('engine-label').innerText = eng.label;
-            updateLockButtonUI();
-        }
-
-        async function updateUI() {
-            document.getElementById('weather-widget').style.display = prefs.weatherOn ? 'block' : 'none';
-            document.getElementById('shortcut-grid').style.display = prefs.shortcutsOn ? 'flex' : 'none';
-            document.getElementById('wp-controls-box').style.display = prefs.wpOn ? 'block' : 'none';
-
-            applyVisualFilters();
-            updateModeHighlight();
-
-            const sb = document.getElementById('left-sidebar');
-            const hitbox = document.getElementById('sb-hitbox');
-            const main = document.getElementById('main-content');
-            const clock = document.getElementById('time-widget');
-            const tablissCtrl = document.getElementById('tabliss-controls');
-
-            if (!prefs.sbOn) {
-                sb.style.display = 'none';
-                hitbox.style.display = 'none';
-                main.classList.remove('shifted');
-                clock.style.left = '50px';
-                tablissCtrl.style.left = '45px';
-            } else {
-                sb.style.display = 'flex';
-                if (prefs.sbAuto) {
-                    sb.classList.add('auto-hide');
-                    hitbox.style.display = 'block';
-                    main.classList.remove('shifted');
-                    clock.style.left = '50px';
-                    tablissCtrl.style.left = '45px';
-                } else {
-                    sb.classList.remove('auto-hide');
-                    hitbox.style.display = 'none';
-                    main.classList.add('shifted');
-                    clock.style.left = '95px';
-                    tablissCtrl.style.left = '90px';
-                }
-            }
-
-            const bgLayer = document.getElementById('bg-layer');
-            if (!prefs.wpOn || prefs.wpMode === 'mesh') {
-                bgLayer.style.backgroundImage = MESH_GRADIENT;
-            } else if (prefs.wpMode === 'custom') {
-                let savedBg = await dbGet('myWallpaper') || localStorage.getItem('myWallpaper') || 'none';
-                if (savedBg && savedBg !== 'none') {
-                    bgLayer.style.backgroundImage = `url('${savedBg}')`;
-                } else {
-                    bgLayer.style.backgroundImage = MESH_GRADIENT;
-                }
-            } else {
-                const item = await resolveTablissWallpaper(false);
-                bgLayer.style.backgroundImage = `url('${item.url}')`;
-                document.getElementById('tabliss-credit').innerText = item.credit;
-            }
-        }
-
-        function toggleMenu(event) {
-            if (event) event.stopPropagation();
-            document.getElementById('side-panel').classList.toggle('open');
-        }
-
-        function applySettings() {
-            prefs.wpOn = document.getElementById('toggle-wp').checked;
-            prefs.weatherOn = document.getElementById('toggle-weather').checked;
-            prefs.shortcutsOn = document.getElementById('toggle-shortcuts').checked;
-            prefs.sbOn = document.getElementById('toggle-sidebar').checked;
-            prefs.sbAuto = document.getElementById('toggle-sidebar-auto').checked;
-            prefs.svgIcons = document.getElementById('toggle-svg-icons').checked;
-            prefs.use24h = document.getElementById('toggle-24h').checked;
-            prefs.wpFreq = document.getElementById('wp-frequency').value;
-            prefs.unsplashKey = document.getElementById('unsplash-key').value.trim();
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            updateClock();
-            updateLockButtonUI();
-            updateUI();
-            renderGrids();
-        }
-
-        function setCustomWallpaper(event) {
-            const file = event.target.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = async function(e) {
-                    const imgData = e.target.result;
-                    await dbSet('myWallpaper', imgData);
-                    prefs.wpMode = 'custom';
-                    localStorage.setItem('myPrefs', JSON.stringify(prefs));
-                    updateUI();
-                    showToast("Custom wallpaper applied");
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-
-        // --- 7. WEATHER & SEARCH ACTIONS ---
-        function toggleWeatherMenu(e) {
-            e.stopPropagation();
-            const dropdown = document.getElementById('weather-dropdown');
-            const btn = document.getElementById('weather-menu-btn');
-            const isOpen = dropdown.style.display === 'block';
-            dropdown.style.display = isOpen ? 'none' : 'block';
-            btn.classList.toggle('active', !isOpen);
-        }
-
-        function toggleWeatherUnit(e) {
-            if (e) e.stopPropagation();
-            weatherPrefs.unit = weatherPrefs.unit === 'fahrenheit' ? 'celsius' : 'fahrenheit';
-            localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
-            fetchWeather();
-            document.getElementById('weather-dropdown').style.display = 'none';
-            document.getElementById('weather-menu-btn').classList.remove('active');
-        }
-
-        function openWeatherLocModal(e) {
-            if (e) e.stopPropagation();
-            document.getElementById('weather-dropdown').style.display = 'none';
-            document.getElementById('weather-menu-btn').classList.remove('active');
-            document.getElementById('new-weather-loc').value = '';
-            document.getElementById('weather-loc-overlay').style.display = 'flex';
-            document.getElementById('new-weather-loc').focus();
-        }
-
-        function closeWeatherLocModal() { document.getElementById('weather-loc-overlay').style.display = 'none'; }
-
-        async function saveWeatherLocation() {
-            let loc = document.getElementById('new-weather-loc').value.trim();
-            if (loc) {
-                try {
-                    let res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1`);
-                    let data = await res.json();
-                    if (data.results && data.results.length > 0) {
-                        weatherPrefs.lat = data.results[0].latitude;
-                        weatherPrefs.lon = data.results[0].longitude;
-                        weatherPrefs.name = data.results[0].name;
-                        localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
-                        fetchWeather();
-                        closeWeatherLocModal();
-                        showToast(`Weather set to ${weatherPrefs.name}`);
-                    } else { showToast("Location not found"); }
-                } catch (e) { showToast("Error connecting to weather service"); }
-            }
-        }
-
-        function toggleEngineMenu(e) {
-            e.stopPropagation();
-            const menu = document.getElementById('engine-dropdown');
-            menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
-        }
-
-        function setSearchEngine(key) {
-            prefs.searchEngine = key;
-            localStorage.setItem('myPrefs', JSON.stringify(prefs));
-            document.getElementById('engine-label').innerText = SEARCH_ENGINES[key].label;
-            document.getElementById('engine-dropdown').style.display = 'none';
-            document.getElementById('search-input').focus();
-        }
-
-        function filterShortcutsLive(query) {
-            const q = String(query || '').trim().toLowerCase();
-            const cards = document.querySelectorAll('#shortcut-grid .shortcut-wrapper[data-name]');
-            cards.forEach(card => {
-                if (!q || q.startsWith('!')) {
-                    card.classList.remove('dimmed', 'search-match');
-                } else if (card.dataset.name.includes(q)) {
-                    card.classList.add('search-match');
-                    card.classList.remove('dimmed');
-                } else {
-                    card.classList.add('dimmed');
-                    card.classList.remove('search-match');
-                }
-            });
-        }
-
-        function handleSearchKeydown(e) {
-            if (e.altKey && e.key === 'Enter') {
-                const match = document.querySelector('#shortcut-grid .shortcut-wrapper.search-match a');
-                if (match) { e.preventDefault(); window.location.href = match.href; }
-            }
-        }
-
-        function handleSearchSubmit(e) {
-            e.preventDefault();
-            let raw = document.getElementById('search-input').value.trim();
-            if (!raw) return;
-
-            let engineUrl = (SEARCH_ENGINES[prefs.searchEngine] || SEARCH_ENGINES.google).url;
-            const bangs = {
-                '!g ': SEARCH_ENGINES.google.url,
-                '!ddg ': SEARCH_ENGINES.ddg.url,
-                '!yt ': SEARCH_ENGINES.youtube.url,
-                '!gh ': SEARCH_ENGINES.github.url,
-                '!ai ': SEARCH_ENGINES.perplexity.url
-            };
-
-            for (const [prefix, url] of Object.entries(bangs)) {
-                if (raw.toLowerCase().startsWith(prefix)) {
-                    engineUrl = url;
-                    raw = raw.slice(prefix.length).trim();
-                    break;
-                }
-            }
-            window.location.href = engineUrl + encodeURIComponent(raw);
-        }
-
-        // --- 8. DRAG-AND-DROP & SHORTCUT CRUD ---
-        function handleDragStart(e, index, type) {
-            draggedIndex = index; draggedType = type;
-            e.dataTransfer.effectAllowed = "move";
-            let el = e.target.closest('.shortcut-wrapper, .sb-item-wrapper');
-            if (el) setTimeout(() => el.classList.add('dragging'), 0);
-        }
-        function handleDragOver(e) {
-            e.preventDefault(); e.dataTransfer.dropEffect = "move";
-            let el = e.target.closest('.shortcut-wrapper, .sb-item-wrapper');
-            if (el && !el.classList.contains('dragging')) el.classList.add('drag-over');
-        }
-        function handleDragLeave(e) {
-            let el = e.target.closest('.shortcut-wrapper, .sb-item-wrapper');
-            if (el) el.classList.remove('drag-over');
-        }
-        async function handleDrop(e, targetIndex, type) {
-            e.preventDefault();
-            let el = e.target.closest('.shortcut-wrapper, .sb-item-wrapper');
-            if (el) el.classList.remove('drag-over');
-
-            if (draggedType === type && draggedIndex !== null && draggedIndex !== targetIndex) {
-                if (type === 'main') {
-                    prefs.manualSort = true;
-                    localStorage.setItem('myPrefs', JSON.stringify(prefs));
-                }
-                let list = (type === 'main') ? mainShortcuts : sbShortcuts;
-                let draggedItem = list.splice(draggedIndex, 1)[0];
-                list.splice(targetIndex, 0, draggedItem);
-                renderGrids();
-                await persistShortcuts();
-            }
-            draggedIndex = null; draggedType = null;
-        }
-        function handleDragEnd(e) {
-            let el = e.target.closest('.shortcut-wrapper, .sb-item-wrapper');
-            if (el) el.classList.remove('dragging');
-            draggedIndex = null; draggedType = null;
-        }
-
-        async function deleteSidebarShortcut(index) {
-            const removed = sbShortcuts.splice(index, 1)[0];
-            renderGrids();
-            await persistShortcuts();
-            showToast("Sidebar shortcut removed", async () => {
-                sbShortcuts.splice(index, 0, removed);
-                renderGrids();
-                await persistShortcuts();
-            });
-        }
-
-        function openContextMenu(event, index) {
-            event.preventDefault(); event.stopPropagation();
-            document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
-            const triggerBtn = event.currentTarget && event.currentTarget.classList && event.currentTarget.classList.contains('menu-trigger') ? event.currentTarget : null;
-            if (triggerBtn) triggerBtn.classList.add('active');
-
-            activeShortcutIndex = index;
-            contextMenu.style.display = 'block';
-            const menuWidth = 235;
-            const leftPos = (event.pageX + menuWidth + 20 > window.innerWidth) ? (event.pageX - menuWidth) : (event.pageX + 8);
-            contextMenu.style.left = leftPos + 'px';
-            contextMenu.style.top = (event.pageY + 8) + 'px';
-        }
-
-        async function executeMenuAction(action) {
-            if (activeShortcutIndex === null) return;
-            const idx = activeShortcutIndex;
-            let sc = mainShortcuts[idx];
-            contextMenu.style.display = 'none';
-            document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
-
-            if (action === 'new-tab') { window.open(sc.url, '_blank'); }
-            else if (action === 'new-window') { window.open(sc.url, '_blank', 'height=800,width=1200'); }
-            else if (action === 'private') { showToast("Use browser right-click > Open in New Private Window"); }
-            else if (action === 'edit') {
-                isEditing = true; targetList = 'main';
-                document.getElementById('modal-title').innerText = "Edit site";
-                document.getElementById('new-site-name').value = sc.name;
-                document.getElementById('new-site-url').value = sc.url;
-                document.getElementById('add-site-overlay').style.display = 'flex';
-                document.getElementById('new-site-name').focus();
-            }
-            else if (action === 'image') { document.getElementById('shortcut-image-input').click(); }
-            else if (action === 'delete') {
-                const removed = mainShortcuts.splice(idx, 1)[0];
-                renderGrids();
-                await persistShortcuts();
-                showToast(`Moved "${removed.name}" to Trash`, async () => {
-                    mainShortcuts.splice(idx, 0, removed);
-                    sortShortcutsAlphabetically();
-                    renderGrids();
-                    await persistShortcuts();
-                });
-            }
-        }
-
-        function applyCustomImage(event) {
-            const file = event.target.files[0];
-            if (file && activeShortcutIndex !== null) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const img = new Image();
-                    img.onload = async function() {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = 128; canvas.height = 128;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, 128, 128);
-                        mainShortcuts[activeShortcutIndex].customImg = canvas.toDataURL('image/png');
-                        renderGrids();
-                        await persistShortcuts();
-                        showToast("Custom shortcut icon updated");
-                    };
-                    img.src = e.target.result;
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-
-        function openAddModal(listType) {
-            isEditing = false; activeShortcutIndex = null; targetList = listType;
-            document.getElementById('modal-title').innerText = listType === 'main' ? "Add site" : "Add to Sidebar";
-            document.getElementById('new-site-name').value = '';
-            document.getElementById('new-site-url').value = '';
-            document.getElementById('new-site-name').parentElement.style.display = listType === 'sidebar' ? 'none' : 'block';
-            document.getElementById('add-site-overlay').style.display = 'flex';
-            if (listType === 'main') document.getElementById('new-site-name').focus();
-            else document.getElementById('new-site-url').focus();
-        }
-
-        function closeAddModal() { document.getElementById('add-site-overlay').style.display = 'none'; }
-
-        function handleEnter(e, target) {
-            if (e.key === 'Enter') {
-                if (target === 'site') saveNewSite();
-                else if (target === 'weather') saveWeatherLocation();
-            }
-        }
-
-        async function saveNewSite() {
-            let name = document.getElementById('new-site-name').value.trim();
-            let url = document.getElementById('new-site-url').value.trim();
-            if (!url.startsWith('http') && url.length > 0) url = 'https://' + url;
-
-            if (targetList === 'main') {
-                if (name && url) {
-                    if (isEditing && activeShortcutIndex !== null) {
-                        mainShortcuts[activeShortcutIndex].name = name;
-                        mainShortcuts[activeShortcutIndex].url = url;
-                    } else { mainShortcuts.push({ name, url, customImg: "" }); }
-                    sortShortcutsAlphabetically();
-                    renderGrids(); closeAddModal();
-                    await persistShortcuts();
-                } else { showToast("Please enter both a Name and a URL"); }
-            } else if (targetList === 'sidebar') {
-                if (url) {
-                    sbShortcuts.push({ url });
-                    renderGrids(); closeAddModal();
-                    await persistShortcuts();
-                } else { showToast("Please enter a URL"); }
-            }
-        }
-
-        // --- 9. GITHUB `data.json` SYNC & EXPORT ---
-        function simpleHash(str) {
-            let h = 0;
-            for (let i = 0; i < str.length; i++) {
-                h = ((h << 5) - h) + str.charCodeAt(i);
-                h |= 0;
-            }
-            return String(h);
-        }
-
-        async function loadFromGitHubJSON(forceReload = false) {
-            try {
-                const res = await fetch('./data.json?t=' + Date.now(), { cache: 'no-store' });
-                if (!res.ok) return false;
-                const rawText = await res.text();
-                const currentHash = simpleHash(rawText);
-                const lastHash = localStorage.getItem('lastGitHubJsonHash');
-
-                if (!forceReload && lastHash && lastHash === currentHash) return false;
-
-                const data = JSON.parse(rawText);
-                localStorage.setItem('lastGitHubJsonHash', currentHash);
-
-                if (data.prefs) { prefs = { ...prefs, ...data.prefs }; localStorage.setItem('myPrefs', JSON.stringify(prefs)); }
-                if (data.weatherPrefs) { weatherPrefs = { ...weatherPrefs, ...data.weatherPrefs }; localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs)); }
-                if (Array.isArray(data.mainShortcuts) && data.mainShortcuts.length > 0) mainShortcuts = data.mainShortcuts;
-                if (Array.isArray(data.sbShortcuts) && data.sbShortcuts.length > 0) sbShortcuts = data.sbShortcuts;
-                if (data.wallpaper && data.wallpaper !== 'none') await dbSet('myWallpaper', data.wallpaper);
-
-                if (!prefs.manualSort) sortShortcutsAlphabetically();
-                syncToggles();
-                renderGrids();
-                fetchWeather();
-                await updateUI();
-                await persistShortcuts();
-                if (forceReload) showToast("Synced latest configuration from GitHub data.json");
-                return true;
-            } catch (err) {
-                if (forceReload) showToast("Could not load data.json (check JSON syntax)");
-                return false;
-            }
-        }
-
-        async function exportData() {
-            const data = {
-                prefs: prefs,
-                weatherPrefs: weatherPrefs,
-                wallpaper: await dbGet('myWallpaper') || localStorage.getItem('myWallpaper') || 'none',
-                sbShortcuts: sbShortcuts,
-                mainShortcuts: mainShortcuts
-            };
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const dlAnchorElem = document.createElement('a');
-            dlAnchorElem.setAttribute("href", url);
-            dlAnchorElem.setAttribute("download", "data.json");
-            dlAnchorElem.click();
-            URL.revokeObjectURL(url);
-            showToast("Exported data.json");
-        }
-
-        async function importData(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async function(e) {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    if (data.prefs) { prefs = { ...prefs, ...data.prefs }; localStorage.setItem('myPrefs', JSON.stringify(prefs)); }
-                    if (data.weatherPrefs) { weatherPrefs = data.weatherPrefs; localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs)); }
-                    if (Array.isArray(data.mainShortcuts)) mainShortcuts = data.mainShortcuts;
-                    if (Array.isArray(data.sbShortcuts)) sbShortcuts = data.sbShortcuts;
-                    if (data.wallpaper) await dbSet('myWallpaper', data.wallpaper);
-                    await persistShortcuts();
-                    window.location.reload();
-                } catch(err) { showToast("Invalid JSON file"); }
-            };
-            reader.readAsText(file);
-        }
-
-        // --- 10. GLOBAL LISTENERS & INSTANT BOOTSTRAP ---
-        window.addEventListener('keydown', function(e) {
-            const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-            if (e.key === '/' && activeTag !== 'input' && activeTag !== 'textarea') {
-                e.preventDefault();
-                if (document.body.classList.contains('zen-mode')) toggleZenMode();
-                document.getElementById('search-input').focus();
-            } else if (e.key === 'Escape') {
-                contextMenu.style.display = 'none';
-                document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
-                document.getElementById('weather-dropdown').style.display = 'none';
-                document.getElementById('engine-dropdown').style.display = 'none';
-                document.getElementById('side-panel').classList.remove('open');
-                closeAddModal();
-                closeWeatherLocModal();
-            }
-        });
-
-        window.onclick = function(event) {
-            contextMenu.style.display = 'none';
-            document.querySelectorAll('.menu-trigger.active').forEach(b => b.classList.remove('active'));
-            if (!event.target.closest('#weather-widget')) {
-                document.getElementById('weather-dropdown').style.display = 'none';
-                document.getElementById('weather-menu-btn').classList.remove('active');
-            }
-            if (!event.target.closest('.search-container')) {
-                document.getElementById('engine-dropdown').style.display = 'none';
-            }
-            const sidePanel = document.getElementById('side-panel');
-            if (sidePanel.classList.contains('open') && !event.target.closest('#side-panel') && !event.target.closest('.customize-btn')) {
-                sidePanel.classList.remove('open');
-            }
-            if (event.target === document.getElementById('add-site-overlay')) closeAddModal();
-            if (event.target === document.getElementById('weather-loc-overlay')) closeWeatherLocModal();
-        };
-
-        // 1. Synchronous Immediate Render (Guarantees page is never blank or frozen)
-        updateClock();
-        setInterval(updateClock, 1000);
-        syncToggles();
-        if (!prefs.manualSort) sortShortcutsAlphabetically();
-        renderGrids();
-        fetchWeather();
-        updateUI();
-
-        // 2. Background Async Enhancement (Loads IndexedDB & checks GitHub data.json)
-        (async function hydrateFromDB() {
-            const dbMain = await dbGet('myShortcuts');
-            if (Array.isArray(dbMain) && dbMain.length > 0) mainShortcuts = dbMain;
-            const dbSb = await dbGet('mySbShortcuts');
-            if (Array.isArray(dbSb) && dbSb.length > 0) sbShortcuts = dbSb;
-            if (!prefs.manualSort) sortShortcutsAlphabetically();
-            renderGrids();
-            await loadFromGitHubJSON(false);
-        })();
-    </script>
+    <div class="toast-container" role="status" id="toast-container"></div>
+
+    <!-- Simple Icons and Lucide. License files in assets/. -->
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+        <symbol id="i-amazon" viewBox="0 0 24 24" fill="currentColor"><path d="M.045 18.02c.072-.116.187-.124.348-.022 3.636 2.11 7.594 3.166 11.87 3.166 2.852 0 5.668-.533 8.447-1.595l.315-.14c.138-.06.234-.1.293-.13.226-.088.39-.046.525.13.12.174.09.336-.12.48-.256.19-.6.41-1.006.654-1.244.743-2.64 1.316-4.185 1.726a17.617 17.617 0 01-10.951-.577 17.88 17.88 0 01-5.43-3.35c-.1-.074-.151-.15-.151-.22 0-.047.021-.09.051-.13zm6.565-6.218c0-1.005.247-1.863.743-2.577.495-.71 1.17-1.25 2.04-1.615.796-.335 1.756-.575 2.912-.72.39-.046 1.033-.103 1.92-.174v-.37c0-.93-.105-1.558-.3-1.875-.302-.43-.78-.65-1.44-.65h-.182c-.48.046-.896.196-1.246.46-.35.27-.575.63-.675 1.096-.06.3-.206.465-.435.51l-2.52-.315c-.248-.06-.372-.18-.372-.39 0-.046.007-.09.022-.15.247-1.29.855-2.25 1.82-2.88.976-.616 2.1-.975 3.39-1.05h.54c1.65 0 2.957.434 3.888 1.29.135.15.27.3.405.48.12.165.224.314.283.45.075.134.15.33.195.57.06.254.105.42.135.51.03.104.062.3.076.615.01.313.02.493.02.553v5.28c0 .376.06.72.165 1.036.105.313.21.54.315.674l.51.674c.09.136.136.256.136.36 0 .12-.06.226-.18.314-1.2 1.05-1.86 1.62-1.963 1.71-.165.135-.375.15-.63.045a6.062 6.062 0 01-.526-.496l-.31-.347a9.391 9.391 0 01-.317-.42l-.3-.435c-.81.886-1.603 1.44-2.4 1.665-.494.15-1.093.227-1.83.227-1.11 0-2.04-.343-2.76-1.034-.72-.69-1.08-1.665-1.08-2.94l-.05-.076zm3.753-.438c0 .566.14 1.02.425 1.364.285.34.675.512 1.155.512.045 0 .106-.007.195-.02.09-.016.134-.023.166-.023.614-.16 1.08-.553 1.424-1.178.165-.28.285-.58.36-.91.09-.32.12-.59.135-.8.015-.195.015-.54.015-1.005v-.54c-.84 0-1.484.06-1.92.18-1.275.36-1.92 1.17-1.92 2.43l-.035-.02zm9.162 7.027c.03-.06.075-.11.132-.17.362-.243.714-.41 1.05-.5a8.094 8.094 0 011.612-.24c.14-.012.28 0 .41.03.65.06 1.05.168 1.172.33.063.09.099.228.099.39v.15c0 .51-.149 1.11-.424 1.8-.278.69-.664 1.248-1.156 1.68-.073.06-.14.09-.197.09-.03 0-.06 0-.09-.012-.09-.044-.107-.12-.064-.24.54-1.26.806-2.143.806-2.64 0-.15-.03-.27-.087-.344-.145-.166-.55-.257-1.224-.257-.243 0-.533.016-.87.046-.363.045-.7.09-1 .135-.09 0-.148-.014-.18-.044-.03-.03-.036-.047-.02-.077 0-.017.006-.03.02-.063v-.06z"/></symbol>
+        <symbol id="i-appletv" viewBox="0 0 24 24" fill="currentColor"><path d="M20.57 17.735h-1.815l-3.34-9.203h1.633l2.02 5.987c.075.231.273.9.586 2.012l.297-.997.33-1.006 2.094-6.004H24zm-5.344-.066a5.76 5.76 0 0 1-1.55.207c-1.23 0-1.84-.693-1.84-2.087V9.646h-1.063V8.532h1.121V7.081l1.476-.602v2.062h1.707v1.113H13.38v5.805c0 .446.074.75.214.932.14.182.396.264.75.264.207 0 .495-.041.883-.115zm-7.29-5.343c.017 1.764 1.55 2.358 1.567 2.366-.017.042-.248.842-.808 1.658-.487.71-.99 1.418-1.79 1.435-.783.016-1.03-.462-1.93-.462-.89 0-1.17.445-1.913.478-.758.025-1.344-.775-1.838-1.484-.998-1.451-1.765-4.098-.734-5.88.51-.89 1.426-1.451 2.416-1.46.75-.016 1.468.512 1.93.512.461 0 1.327-.627 2.234-.536.38.016 1.452.157 2.136 1.154-.058.033-1.278.743-1.27 2.219M6.468 7.988c.404-.495.685-1.18.61-1.864-.585.025-1.294.388-1.723.883-.38.437-.71 1.138-.619 1.806.652.05 1.328-.338 1.732-.825Z"/></symbol>
+        <symbol id="i-facebook" viewBox="0 0 24 24" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></symbol>
+        <symbol id="i-gmail" viewBox="0 0 24 24" fill="currentColor"><path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></symbol>
+        <symbol id="i-max" viewBox="0 0 24 24" fill="currentColor"><text x="0" y="16" font-size="11.5" letter-spacing="-.8" font-weight="750">max</text></symbol>
+        <symbol id="i-messenger" viewBox="0 0 24 24" fill="currentColor"><path d="M.001 11.639C.001 4.949 5.241 0 12.001 0S24 4.95 24 11.639c0 6.689-5.24 11.638-12 11.638-1.21 0-2.38-.16-3.47-.46a.96.96 0 00-.64.05l-2.39 1.05a.96.96 0 01-1.35-.85l-.07-2.14a.97.97 0 00-.32-.68A11.39 11.389 0 01.002 11.64zm8.32-2.19l-3.52 5.6c-.35.53.32 1.139.82.75l3.79-2.87c.26-.2.6-.2.87 0l2.8 2.1c.84.63 2.04.4 2.6-.48l3.52-5.6c.35-.53-.32-1.13-.82-.75l-3.79 2.87c-.25.2-.6.2-.86 0l-2.8-2.1a1.8 1.8 0 00-2.61.48z"/></symbol>
+        <symbol id="i-microsoftoutlook" viewBox="0 0 24 24" fill="currentColor"><path d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></symbol>
+        <symbol id="i-netflix" viewBox="0 0 24 24" fill="currentColor"><path d="M5.398 0v.006c3.028 8.556 5.37 15.175 8.348 23.596 2.344.058 4.85.398 4.854.398-2.8-7.924-5.923-16.747-8.487-24zm8.489 0v9.63L18.6 22.951c-.043-7.86-.004-15.913.002-22.95zM5.398 1.05V24c1.873-.225 2.81-.312 4.715-.398v-9.22z"/></symbol>
+        <symbol id="i-spotify" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></symbol>
+        <symbol id="i-walmart" viewBox="0 0 24 24" fill="currentColor">
+            <path id="spark" d="M11 7.5 10.4 2a1.6 1.3 0 1 1 3.2 0L13 7.5a1 1 0 0 1-2 0"/>
+            <use href="#spark" transform="rotate(60 12 12)"/><use href="#spark" transform="rotate(120 12 12)"/>
+            <use href="#spark" transform="rotate(180 12 12)"/><use href="#spark" transform="rotate(240 12 12)"/>
+            <use href="#spark" transform="rotate(300 12 12)"/>
+        </symbol>
+        <symbol id="i-whatsapp" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></symbol>
+        <symbol id="i-youtube" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+        <symbol id="i-youtubemusic" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L15.816 12l-6.132 3.54z"/></symbol>
+        <symbol id="i-google" viewBox="0 0 24 24" fill="currentColor"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" />
+  <path d="M12 2v2" />
+  <path d="M12 20v2" />
+  <path d="m4.93 4.93 1.41 1.41" />
+  <path d="m17.66 17.66 1.41 1.41" />
+  <path d="M2 12h2" />
+  <path d="M20 12h2" />
+  <path d="m6.34 17.66-1.41 1.41" />
+  <path d="m19.07 4.93-1.41 1.41" /></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></symbol>
+        <symbol id="i-cloud-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" />
+  <path d="m4.93 4.93 1.41 1.41" />
+  <path d="M20 12h2" />
+  <path d="m19.07 4.93-1.41 1.41" />
+  <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" />
+  <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" /></symbol>
+        <symbol id="i-cloud-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.188 8.5A6 6 0 0 1 16 4a1 1 0 0 0 6 6 6 6 0 0 1-3 5.197" />
+  <path d="M13 16a3 3 0 1 1 0 6H7a5 5 0 1 1 4.9-6Z" /></symbol>
+        <symbol id="i-cloud-rain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+  <path d="M16 14v6" />
+  <path d="M8 14v6" />
+  <path d="M12 16v6" /></symbol>
+        <symbol id="i-cloud-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+  <path d="M8 15h.01" />
+  <path d="M8 19h.01" />
+  <path d="M12 17h.01" />
+  <path d="M12 21h.01" />
+  <path d="M16 15h.01" />
+  <path d="M16 19h.01" /></symbol>
+        <symbol id="i-cloud-drizzle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+  <path d="M8 19v1" />
+  <path d="M8 14v1" />
+  <path d="M16 19v1" />
+  <path d="M16 14v1" />
+  <path d="M12 21v1" />
+  <path d="M12 16v1" /></symbol>
+        <symbol id="i-cloud-lightning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973" />
+  <path d="m13 12-3 5h4l-3 5" /></symbol>
+        <symbol id="i-cloud-fog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+  <path d="M16 17H7" />
+  <path d="M17 21H9" /></symbol>
+        <symbol id="i-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20" />
+  <path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193" />
+  <path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07" /></symbol>
+        <symbol id="i-map-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+  <circle cx="12" cy="10" r="3" /></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" />
+  <path d="m21 21-4.3-4.3" /></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" />
+  <path d="M12 5v14" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" />
+  <path d="m6 6 12 12" /></symbol>
+        <symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" />
+  <circle cx="19" cy="12" r="1" />
+  <circle cx="5" cy="12" r="1" /></symbol>
+        <symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4" />
+  <line x1="10" x2="3" y1="4" y2="4" />
+  <line x1="21" x2="12" y1="12" y2="12" />
+  <line x1="8" x2="3" y1="12" y2="12" />
+  <line x1="21" x2="16" y1="20" y2="20" />
+  <line x1="12" x2="3" y1="20" y2="20" />
+  <line x1="14" x2="14" y1="2" y2="6" />
+  <line x1="8" x2="8" y1="10" y2="14" />
+  <line x1="16" x2="16" y1="18" y2="22" /></symbol>
+        <symbol id="i-lock-keyhole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="16" r="1" />
+  <rect x="3" y="10" width="18" height="12" rx="2" />
+  <path d="M7 10V7a5 5 0 0 1 10 0v3" /></symbol>
+        <symbol id="i-lock-keyhole-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="16" r="1" />
+  <rect width="18" height="12" x="3" y="10" rx="2" />
+  <path d="M7 10V7a5 5 0 0 1 9.33-2.5" /></symbol>
+        <symbol id="i-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3" />
+  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+  <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
+        <symbol id="i-minimize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3" />
+  <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+  <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+  <path d="M16 21v-3a2 2 0 0 1 2-2h3" /></symbol>
+        <symbol id="i-skip-forward" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" />
+  <line x1="19" x2="19" y1="5" y2="19" /></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+  <circle cx="9" cy="9" r="2" />
+  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+        <symbol id="i-mountain-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z" />
+  <path d="M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19" /></symbol>
+        <symbol id="i-magnet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15" />
+  <path d="m5 8 4 4" />
+  <path d="m12 15 4 4" /></symbol>
+        <symbol id="i-clapperboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
+  <path d="m6.2 5.3 3.1 3.9" />
+  <path d="m12.4 3.4 3.1 4" />
+  <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></symbol>
+        <symbol id="i-car-front" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" />
+  <path d="M7 14h.01" />
+  <path d="M17 14h.01" />
+  <rect width="18" height="8" x="3" y="10" rx="2" />
+  <path d="M5 18v2" />
+  <path d="M19 18v2" /></symbol>
+        <symbol id="i-badge-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+  <path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-gavel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 12.5-8 8a2.119 2.119 0 1 1-3-3l8-8" />
+  <path d="m16 16 6-6" />
+  <path d="m8 8 6-6" />
+  <path d="m9 7 8 8" />
+  <path d="m21 11-8-8" /></symbol>
+        <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></symbol>
+        <symbol id="i-droplet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" /></symbol>
+        <symbol id="i-chart-candlestick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v4" />
+  <rect width="4" height="6" x="7" y="9" rx="1" />
+  <path d="M9 15v2" />
+  <path d="M17 3v2" />
+  <rect width="4" height="8" x="15" y="5" rx="1" />
+  <path d="M17 13v3" />
+  <path d="M3 3v16a2 2 0 0 0 2 2h16" /></symbol>
+        <symbol id="i-cat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z" />
+  <path d="M8 14v.5" />
+  <path d="M16 14v.5" />
+  <path d="M11.25 16.25h1.5L12 17l-.75-.75Z" /></symbol>
+        <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M7 3v18" />
+  <path d="M3 7.5h4" />
+  <path d="M3 12h18" />
+  <path d="M3 16.5h4" />
+  <path d="M17 3v18" />
+  <path d="M17 7.5h4" />
+  <path d="M17 16.5h4" /></symbol>
+        <symbol id="i-projector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7 3 5" />
+  <path d="M9 6V3" />
+  <path d="m13 7 2-2" />
+  <circle cx="9" cy="13" r="3" />
+  <path d="M11.83 12H20a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h2.17" />
+  <path d="M16 16h2" /></symbol>
+        <symbol id="i-hard-drive-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v8" />
+  <path d="m16 6-4 4-4-4" />
+  <rect width="20" height="8" x="2" y="14" rx="2" />
+  <path d="M6 18h.01" />
+  <path d="M10 18h.01" /></symbol>
+        <symbol id="i-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10" />
+  <path d="M10 20c5.5-2.5.8-6.4 3-10" />
+  <path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z" />
+  <path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z" /></symbol>
+        <symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></symbol>
+        <symbol id="i-popcorn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a2 2 0 0 0 0-4 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0 0 4" />
+  <path d="M10 22 9 8" />
+  <path d="m14 22 1-14" />
+  <path d="M20 8c.5 0 .9.4.8 1l-2.6 12c-.1.5-.7 1-1.2 1H7c-.6 0-1.1-.4-1.2-1L3.2 9c-.1-.6.3-1 .8-1Z" /></symbol>
+        <symbol id="i-ticket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+  <path d="M13 5v2" />
+  <path d="M13 17v2" />
+  <path d="M13 11v2" /></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
+  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+  <path d="M2 12h20" /></symbol>
+        <symbol id="i-github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+  <path d="M9 18c-4.51 2-5-2-7-2" /></symbol>
+        <symbol id="i-hulu" viewBox="0 0 24 24" fill="currentColor"><text x="0" y="16" font-size="12" letter-spacing="-.7" font-weight="800">hulu</text></symbol>
+        <symbol id="i-disney" viewBox="0 0 24 24" fill="currentColor"><path d="M2 7Q9 0 19 6M3 12Q11 5 15 13T4 17Q0 14 10 13M7 10v10M17 10h6m-3-3v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></symbol>
+    </svg>
 </body>
 </html>
