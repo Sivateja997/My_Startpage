@@ -1,4 +1,5 @@
 """Headless browser checks. No external network or GitHub credential required."""
+import base64
 import json
 import shutil
 import threading
@@ -10,7 +11,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKER = "https://startpage.example.workers.dev/"
+API = "https://api.github.com/repos/Sivateja997/My_Startpage/contents/data.json"
+TOKEN = "github_pat_" + "mock-test-value"
 
 
 class StartpageTest(unittest.TestCase):
@@ -33,7 +35,7 @@ class StartpageTest(unittest.TestCase):
         self.remote["unrelated"] = "既存"
         self.sha = 1
         self.offline = False
-        self.device = None
+        self.failure = None
         self.requests = []
         self.errors = []
         self.page = self.browser.new_context().new_page()
@@ -41,7 +43,7 @@ class StartpageTest(unittest.TestCase):
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.route("https://**", lambda route: route.abort())
         self.page.on("dialog", lambda dialog: dialog.accept())
-        self.page.route(WORKER, self.worker)
+        self.page.route(API + "*", self.github)
         self.page.goto(f"http://127.0.0.1:{self.server.server_port}/")
         self.page.wait_for_function("localStorage.getItem('myShortcuts')")
 
@@ -49,38 +51,106 @@ class StartpageTest(unittest.TestCase):
         self.page.context.close()
         self.assertEqual(self.errors, [])
 
-    def worker(self, route):
+    def github(self, route):
         if self.offline:
             route.abort()
             return
         req = route.request
-        self.assertEqual(req.method, "POST")
-        self.assertNotIn("authorization", req.headers)
+        self.assertEqual(req.headers["authorization"], "Bearer " + TOKEN)
+        self.requests.append(req.method)
+        if self.failure and req.method == self.failure[0]:
+            route.fulfill(status=self.failure[1], json={"message": "Rejected"})
+            self.failure = None
+            return
+        if req.method == "GET":
+            self.assertEqual(req.url, API + "?ref=main")
+            content = base64.encodebytes(json.dumps(self.remote, ensure_ascii=False).encode()).decode()
+            route.fulfill(json={"sha": str(self.sha), "encoding": "base64", "content": content})
+            return
+        self.assertEqual(req.method, "PUT")
+        self.assertEqual(req.url, API)
         body = req.post_data_json
-        self.assertEqual(body["device"], self.device)
-        self.assertTrue(body["signature"])
-        message = json.loads(body["payload"])
-        self.assertEqual(message["endpoint"], WORKER)
-        self.requests.append(message)
-        if "changes" in message:
-            if message["sha"] != str(self.sha):
-                route.fulfill(status=409, json={"error": "Conflict"})
-                return
-            self.assertEqual(set(message["changes"]), {"mainShortcuts", "sbShortcuts"})
-            self.remote.update(message["changes"])
-            self.sha += 1
-        route.fulfill(json={"sha": str(self.sha), **self.remote})
+        self.assertEqual(body["branch"], "main")
+        self.assertEqual(body["sha"], str(self.sha))
+        changed = json.loads(base64.b64decode(body["content"]))
+        self.assertNotIn(TOKEN, json.dumps(changed))
+        for key in self.remote.keys() - {"mainShortcuts", "sbShortcuts"}:
+            self.assertEqual(self.remote[key], changed[key])
+        self.remote = changed
+        self.sha += 1
+        route.fulfill(json={"content": {"sha": str(self.sha)}})
 
-    def enable(self, source="publish-device"):
+    def settings(self):
+        self.page.click(".customize-btn")
+        self.page.click("#github-settings summary")
+
+    def enable(self, source="publish-device", remember=True):
         page = self.page
-        page.click(".customize-btn")
-        page.click("#github-settings summary")
-        expect(page.locator("#device-id")).not_to_have_value("")
-        self.device = page.input_value("#device-id")
-        page.fill("#sync-endpoint", WORKER)
+        self.settings()
+        page.fill("#github-token", TOKEN)
+        if remember:
+            page.check("#remember-token")
         page.click("#" + source)
         self.synced()
         page.click(".close-btn")
+
+    def test_session_token_and_reconnect(self):
+        page = self.page
+        self.enable(remember=False)
+        self.assertNotIn(TOKEN, page.evaluate("JSON.stringify([localStorage,sessionStorage])"))
+        self.assertTrue(page.evaluate("async () => !(await dbGet('My_Startpage:tokenSync'))"))
+        self.requests.clear()
+        page.reload()
+        expect(page.locator("#sync-summary")).to_have_text("Reconnect")
+        self.add("Café", "cafe.example")
+        self.assertFalse(self.requests)
+        self.settings()
+        page.fill("#github-token", TOKEN)
+        page.click("#reconnect")
+        self.synced()
+        self.assertEqual(self.requests, ["GET", "PUT"])
+        self.assertTrue(any(s["name"] == "Café" for s in self.remote["mainShortcuts"]))
+
+    def test_permission_error_and_disconnect(self):
+        page = self.page
+        self.enable()
+        record = page.evaluate("""async () => {
+            const record = await dbGet('My_Startpage:tokenSync');
+            return [record.key.extractable, record.ciphertext.byteLength];
+        }""")
+        self.assertEqual(record, [False, len(TOKEN) + 16])
+        self.assertNotIn(TOKEN, page.evaluate("JSON.stringify([localStorage,sessionStorage])"))
+        self.failure = ("PUT", 403)
+        self.add("Saved", "saved.example")
+        expect(page.locator("#sync-status")).to_contain_text("Read and write")
+        expect(page.locator("[data-name=saved]")).to_be_visible()
+        page.reload()
+        expect(page.locator("#sync-summary")).to_have_text("Reconnect")
+        self.settings()
+        page.fill("#github-token", TOKEN)
+        page.check("#remember-token")
+        page.click("#reconnect")
+        self.synced()
+        self.assertTrue(any(s["name"] == "Saved" for s in self.remote["mainShortcuts"]))
+        page.click("#disconnect-button")
+        expect(page.locator("#sync-summary")).to_have_text("This browser")
+        page.wait_for_function("async () => !(await dbGet('My_Startpage:tokenSync'))")
+        self.requests.clear()
+        page.reload()
+        self.add("Local only", "local.example")
+        self.assertFalse(self.requests)
+
+    def test_rejected_token_is_not_saved(self):
+        page = self.page
+        self.settings()
+        self.failure = ("GET", 401)
+        page.fill("#github-token", TOKEN)
+        page.check("#remember-token")
+        page.click("#publish-device")
+        expect(page.locator("#sync-status")).to_contain_text("Token rejected")
+        expect(page.locator("#github-token")).to_have_value("")
+        self.assertEqual(self.requests, ["GET"])
+        self.assertTrue(page.evaluate("async () => !(await dbGet('My_Startpage:tokenSync'))"))
 
     def synced(self):
         expect(self.page.locator("#sync-summary")).to_have_text("Enabled")
