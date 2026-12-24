@@ -14,11 +14,18 @@ const githubSync = (() => {
     const disconnect = element('disconnect-button');
     const publish = element('publish-device');
     const download = element('use-remote');
+    const refreshButton = element('refresh-shortcuts');
+    const refreshStatus = element('refresh-status');
+    const reset = element('reload-defaults');
+    const frequency = element('refresh-frequency');
+    const frequencyKey = 'My_Startpage:refreshFrequency';
+    const baselineKey = 'My_Startpage:repositoryLists';
+    const checkedKey = 'My_Startpage:lastChecked';
     const secure = window.isSecureContext && ['https:', 'http:'].includes(location.protocol);
     let token = '';
     let timer;
     let busy = false;
-    let lastCheck = 0;
+    let refreshing = false;
 
     function config() {
         return safeParse(localStorage.getItem(storageKey), null);
@@ -33,7 +40,8 @@ const githubSync = (() => {
         source.hidden = !!state && !state.conflict;
         disconnect.hidden = !state;
         retry.hidden = !token || !message || !!state?.conflict;
-        element('reload-defaults').hidden = !!state;
+        reset.hidden = !!state;
+        refreshButton.disabled = reset.disabled = busy || refreshing;
         for (const button of [retry, reconnect, publish, download]) button.disabled = busy || !secure;
         disconnect.disabled = busy;
         summary.textContent = busy ? 'Syncing…' : state?.conflict ? 'Review changes' :
@@ -73,18 +81,30 @@ const githubSync = (() => {
         return new TextDecoder().decode(bytes);
     }
 
+    async function forgetRejectedToken(state) {
+        token = '';
+        if (!state?.saved) return;
+        state.saved = false;
+        localStorage.setItem(storageKey, JSON.stringify(state));
+        await storeCredential(null).catch(() => {});
+    }
+
     async function request(body) {
+        if (body && !token) throw new Error('Reconnect before publishing changes.');
+        const headers = { Accept: 'application/vnd.github+json' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        if (body) headers['Content-Type'] = 'application/json';
         const result = await fetch(endpoint + (body ? '' : '?ref=main'), {
             method: body ? 'PUT' : 'GET',
-            headers: {
-                Accept: 'application/vnd.github+json',
-                Authorization: 'Bearer ' + token,
-                'Content-Type': 'application/json'
-            },
+            headers,
             body: body ? JSON.stringify(body) : undefined,
-            cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(20000)
+            cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(token ? 20000 : 6000)
         });
         if (!result.ok) {
+            if (!token) {
+                const limited = [403, 429].includes(result.status);
+                throw new Error(limited ? 'GitHub rate limit reached. Retry later.' : 'GitHub returned ' + result.status);
+            }
             const messages = {
                 401: 'Token rejected or expired. Enter a valid fine-grained token.',
                 403: 'Check Contents → Read and write for My_Startpage, branch rules and GitHub rate limits.',
@@ -100,6 +120,15 @@ const githubSync = (() => {
         return result.json();
     }
 
+    function validateLists(data) {
+        for (const list of [data.mainShortcuts, data.sbShortcuts]) {
+            if (!Array.isArray(list) || list.some(site => !siteURL(site?.url))) {
+                throw new Error('Invalid shortcut lists in data.json.');
+            }
+        }
+        return data;
+    }
+
     async function readRemote() {
         const file = await request();
         if (!file.sha || file.encoding !== 'base64' || !file.content) {
@@ -107,10 +136,7 @@ const githubSync = (() => {
         }
         const bytes = Uint8Array.from(atob(file.content), ch => ch.charCodeAt(0));
         const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-        if (!Array.isArray(data.mainShortcuts) || !Array.isArray(data.sbShortcuts)) {
-            throw new Error('Invalid shortcut lists in data.json.');
-        }
-        return { sha: file.sha, data };
+        return { sha: file.sha, data: validateLists(data) };
     }
 
     async function writeRemote(remote, expectedSha) {
@@ -207,19 +233,16 @@ const githubSync = (() => {
             const edited = shortcutRevision !== revision + Number(downloaded) || latest?.pending !== state?.pending;
             const pending = edited ? latest?.pending || crypto.randomUUID() : null;
             localStorage.setItem(storageKey, JSON.stringify({ sha, pending, saved }));
-            lastCheck = Date.now();
+            if (!edited) await saveSnapshot(sha, { mainShortcuts, sbShortcuts });
+            recordCheck('GitHub');
             if (choosing || connecting) showToast('Automatic GitHub sync enabled');
             const toast = document.querySelector('.toast[data-sync]');
             if (toast && !edited) toast.textContent = 'Saved to GitHub';
         } catch (err) {
             errorMessage = err instanceof TypeError ? 'Check your network connection.' : err.message;
             const latest = config();
-            if (connecting || err.auth) token = '';
-            if (err.auth && latest?.saved) {
-                latest.saved = false;
-                localStorage.setItem(storageKey, JSON.stringify(latest));
-                await storeCredential(null).catch(() => {});
-            }
+            if (err.auth) await forgetRejectedToken(latest);
+            else if (connecting) token = '';
             if (err.conflict && latest) {
                 localStorage.setItem(storageKey, JSON.stringify({ ...latest, conflict: true }));
                 errorMessage = '';
@@ -260,8 +283,105 @@ const githubSync = (() => {
         render();
     });
     window.addEventListener('pageshow', event => { if (event.persisted) start(); });
-    window.addEventListener('online', () => schedule());
+
+    function saveSnapshot(sha, { mainShortcuts, sbShortcuts }) {
+        return dbSet(baselineKey, { sha, mainShortcuts, sbShortcuts });
+    }
+
+    function lastCheck() {
+        return safeParse(localStorage.getItem(checkedKey), {});
+    }
+
+    function displayCheck() {
+        const { source, time } = lastCheck();
+        refreshStatus.textContent = time
+            ? `${source} · Last checked ${new Date(time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`
+            : 'No successful refresh yet.';
+    }
+
+    function recordCheck(source) {
+        localStorage.setItem(checkedKey, JSON.stringify({ source, time: Date.now() }));
+        displayCheck();
+    }
+
+    async function readForRefresh(state, allowHostedCopy) {
+        try {
+            return await readRemote();
+        } catch (error) {
+            if (error.auth && state && JSON.stringify(config()) === JSON.stringify(state)) {
+                // An expired publishing token should not block public reads.
+                await forgetRejectedToken(state);
+                render(error.message);
+                return readRemote();
+            }
+            // Pages can lag behind main. Never roll back an API snapshot.
+            if (!allowHostedCopy) throw error;
+            const res = await fetch('./data.json?refresh=' + Date.now(), {
+                cache: 'no-store', signal: AbortSignal.timeout(6000)
+            });
+            if (!res.ok) throw error;
+            return { sha: null, data: validateLists(await res.json()) };
+        }
+    }
+
+    // A refresh can only read. Leave queued edits to the authenticated sync path.
+    async function refresh({ firstVisit = false, replace = false, manual = false } = {}) {
+        const state = config();
+        if (busy || refreshing || (state && replace)) return;
+        if (state?.pending || state?.conflict) {
+            refreshStatus.textContent = 'Local changes are pending. Finish GitHub sync before refreshing.';
+            return;
+        }
+        const revision = shortcutRevision;
+        refreshing = true;
+        refreshButton.disabled = reset.disabled = true;
+        refreshStatus.textContent = 'Checking GitHub…';
+        try {
+            const previous = await dbGet(baselineKey);
+            const { sha, data } = await readForRefresh(state, !previous?.sha && !state && !replace);
+            if (shortcutRevision !== revision || JSON.stringify(config()) !== JSON.stringify(state)) {
+                refreshStatus.textContent = 'Local changes kept. Refresh again when ready.';
+                return;
+            }
+            if (replace || firstVisit || !sha || previous?.sha !== sha || (state && state.sha !== sha)) {
+                await applyShortcutData(data, previous, replace || firstVisit || !!state, replace || firstVisit);
+                if (state && JSON.stringify(config()) === JSON.stringify(state)) {
+                    localStorage.setItem(storageKey, JSON.stringify({ ...state, sha }));
+                }
+                await saveSnapshot(sha, data);
+            }
+            recordCheck(sha ? 'GitHub' : 'Hosted copy');
+            if (manual) showToast(sha ? 'Shortcuts refreshed from GitHub' : 'Using the hosted copy. GitHub is unavailable.');
+        } catch (error) {
+            const reason = error instanceof TypeError ? 'Check your network connection.' : error.message;
+            refreshStatus.textContent = 'Refresh failed. Kept saved shortcuts. ' + reason;
+        } finally {
+            refreshing = false;
+            refreshButton.disabled = reset.disabled = busy;
+        }
+    }
+
+    function check(options) {
+        if (navigator.locks) return navigator.locks.request(storageKey, () => refresh(options));
+        return refresh(options);
+    }
+
+    function resume() {
+        if (config()?.pending) schedule();
+        else if (frequency.value === 'auto' && Date.now() - (lastCheck().time || 0) >= 60000) check();
+    }
+
+    frequency.onchange = () => localStorage.setItem(frequencyKey, frequency.value);
+    refreshButton.onclick = () => check({ manual: true });
+    reset.onclick = () => {
+        if (confirm('Replace this browser’s shortcuts and preferences with the latest GitHub data.json?')) {
+            check({ manual: true, replace: true });
+        }
+    };
+    window.addEventListener('online', resume);
     window.addEventListener('storage', event => {
+        if (event.key === checkedKey) displayCheck();
+        if (event.key === frequencyKey) frequency.value = event.newValue || 'auto';
         if (event.key !== storageKey) return;
         const state = config();
         if (!state) token = '';
@@ -269,19 +389,23 @@ const githubSync = (() => {
         if (state?.pending && !state.conflict) schedule(2000);
     });
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && Date.now() - lastCheck > 60000) schedule();
+        if (!document.hidden) resume();
     });
     setInterval(() => {
-        if (!document.hidden && config()) schedule();
+        if (!document.hidden) resume();
     }, 300000);
 
-    async function start() {
+    async function start(firstVisit = false) {
+        frequency.value = localStorage.getItem(frequencyKey) || 'auto';
+        displayCheck();
+        let message = '';
         if (secure && config()?.saved) {
             try { token = await restoreCredential(); }
-            catch { return render('Could not read the saved token. Reconnect to resume.'); }
+            catch { message = 'Could not read the saved token. Reconnect to resume.'; }
         }
-        render();
-        if (config()) schedule(0);
+        render(message);
+        if (config()?.pending) schedule(0);
+        else if (firstVisit || frequency.value !== 'manual') check({ firstVisit });
     }
 
     return {
