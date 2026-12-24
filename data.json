@@ -36,7 +36,7 @@
     {
       "name": "Apple TV",
       "url": "https://tv.apple.com",
-      "customImg": ""
+      "customImg": "https://tv.apple.com/apple-touch-icon.png"
     },
     {
       "name": "Copart",
