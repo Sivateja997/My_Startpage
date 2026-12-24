@@ -4,11 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Startpage</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
     <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/blue-hour.webp" as="image">
-    <script defer src="github-sync.js?v=6"></script>
-    <script defer src="startpage.js?v=6"></script>
+    <script defer src="profile.js?v=7"></script>
+    <script defer src="features.js?v=7"></script>
+    <script defer src="github-sync.js?v=7"></script>
+    <script defer src="startpage.js?v=7"></script>
 </head>
 <body>
     <div class="bg-layer" id="bg-layer"></div>
@@ -58,6 +60,7 @@
     </header>
 
     <main id="main-content">
+        <nav id="folders" aria-label="Shortcut folders" hidden></nav>
         <div class="grid" id="shortcut-grid"></div>
     </main>
 
@@ -67,6 +70,8 @@
             <button id="lock-wp-btn" onclick="toggleLockWallpaper()" aria-label="Lock wallpaper"><svg aria-hidden="true"><use href="#i-lock-keyhole-open"/></svg></button>
         </div>
         <div class="utilities">
+            <button id="update-app" hidden>Update ready</button>
+            <button id="sync-indicator" aria-label="GitHub sync status"><svg aria-hidden="true"><use href="#i-github"/></svg><span id="sync-label"></span></button>
             <button aria-label="Zen" id="zen-mode-btn" onclick="toggleZenMode()"><svg aria-hidden="true"><use href="#i-maximize"/></svg><span>Zen</span></button>
             <button aria-label="Customize" class="customize-btn" onclick="toggleMenu(event)"><svg aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span>Customize</span></button>
         </div>
@@ -79,6 +84,33 @@
             <button type="button" class="close-btn" aria-label="Close settings" onclick="toggleMenu(event)">✕</button>
         </div>
 
+        <div class="profile-row">
+            <select class="panel-select" id="profile" aria-label="Profile">
+                <option value="personal">Personal</option>
+                <option value="work">Work</option>
+            </select>
+            <button class="btn-save" id="organize">Organize shortcuts</button>
+        </div>
+        <details class="new-section" id="appearance">
+            <summary><svg aria-hidden="true"><use href="#i-sliders-horizontal"/></svg> Appearance</summary>
+            <label>Icon size <output id="size-out"></output><input id="iconSize" type="range" min="20" max="54"></label>
+            <label>Row spacing <output id="gap-out"></output><input id="rowGap" type="range" min="4" max="64"></label>
+            <label>Columns <output id="columns-out"></output><input id="columns" type="range" min="2" max="12"></label>
+            <label>Font <select id="font" class="panel-select">
+                <option value="inter">Inter</option><option value="system">System</option>
+                <option value="serif">Serif</option><option value="mono">Monospace</option>
+            </select></label>
+            <label>Accent <input id="accent" type="color"></label>
+            <label><input type="checkbox" id="hoverLabels"> Show labels on hover or focus</label>
+            <label><input type="checkbox" id="autoDim"> Adjust brightness for readability</label>
+            <button id="reset-layout" class="btn-cancel">Reset appearance</button>
+            <p id="look-state">Appearance is local to this profile.</p>
+            <div class="look-actions">
+                <button class="btn-cancel" id="pull-look">Use GitHub look</button>
+                <button class="btn-cancel" id="push-look">Share my look</button>
+                <button class="btn-cancel" id="stop-look" hidden>Stop sharing</button>
+            </div>
+        </details>
         <details id="metadata-settings">
             <summary><svg aria-hidden="true"><use href="#i-refresh"/></svg> Refresh metadata</summary>
             <p>Get the latest shortcuts and logos from GitHub. No token needed to read them.</p>
@@ -112,6 +144,7 @@
                 <button class="btn-cancel" id="use-remote">Use GitHub’s shortcuts</button>
             </div>
             <p id="sync-status" role="status"></p>
+            <button class="btn-cancel" id="history-btn">Version history</button>
             <button class="btn-cancel" id="retry-button" hidden>Retry</button>
             <button class="btn-cancel" id="disconnect-button" hidden>Disconnect</button>
         </details>
@@ -215,6 +248,12 @@
             </div>
             <div class="input-group"><label for="new-site-name">Name</label><input type="text" id="new-site-name" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
             <div class="input-group"><label for="new-site-url">URL</label><input type="text" id="new-site-url" autocomplete="off" onkeydown="handleEnter(event, 'site')"></div>
+            <div class="site-options">
+                <input class="panel-input" id="site-folder" list="folder-list" placeholder="Folder (optional)" maxlength="40" aria-label="Folder">
+                <label><input type="checkbox" id="site-private"> Private · local only</label>
+            </div>
+            <small id="privacy-note" hidden>Excluded from GitHub and exports. Past commits remain public.</small>
+            <small id="similar-site" role="status"></small>
             <div class="logo-picker" role="group" aria-label="Shortcut logo">
                 <div class="logo-toolbar">
                     <div class="logo-filters">
@@ -237,6 +276,30 @@
             </div>
         </div>
     </div>
+
+    <datalist id="folder-list"></datalist>
+    <dialog id="library" aria-labelledby="library-title">
+        <div class="panel-header">
+            <h3 id="library-title">Organize shortcuts</h3>
+            <button class="close-btn" aria-label="Close organizer" onclick="this.closest('dialog').close()">✕</button>
+        </div>
+        <nav id="library-tabs" aria-label="Shortcut tools">
+            <button data-page="all">All links</button>
+            <button data-page="similar">Similar</button>
+            <button data-page="trash">Deleted</button>
+            <button data-page="history">GitHub history</button>
+        </nav>
+        <div id="bulk-actions">
+            <label><input type="checkbox" id="check-all"> Select all</label>
+            <input class="panel-input" id="move-folder" list="folder-list" placeholder="Folder or blank" aria-label="Move to folder" maxlength="40">
+            <button id="move-links" class="btn-save">Move to grid</button>
+            <button id="move-sidebar" class="btn-cancel">To sidebar</button>
+            <button id="check-links" class="btn-cancel">Check links</button>
+            <button id="delete-links" class="btn-cancel">Remove</button>
+        </div>
+        <p id="library-info" role="status"></p>
+        <div id="library-list"></div>
+    </dialog>
 
     <!-- WEATHER LOCATION MODAL -->
     <div class="modal-overlay" id="weather-loc-overlay">

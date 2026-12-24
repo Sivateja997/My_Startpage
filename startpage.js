@@ -76,7 +76,7 @@ function safeParse(str, fallback) {
 }
 
 // --- 1. SAFE INDEXED-DB WITH TIMEOUT ---
-const DB_NAME = 'MyStartpageDB';
+const DB_NAME = profilePrefix + 'MyStartpageDB';
 const DB_STORE = 'settings';
 
 let connection;
@@ -114,7 +114,7 @@ async function dbSet(key, value) {
         });
     } catch (e) {
         try {
-            localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+            profileStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
             return true;
         } catch { return false; }
     }
@@ -130,7 +130,7 @@ async function dbGet(key) {
             req.onerror = () => reject(req.error);
         });
     } catch (e) {
-        return safeParse(localStorage.getItem(key), null);
+        return safeParse(profileStorage.getItem(key), null);
     }
 }
 
@@ -149,7 +149,7 @@ let prefs = {
     manualSort: false,
     svgIcons: true,
     use24h: false,
-    ...safeParse(localStorage.getItem('myPrefs'), {})
+    ...safeParse(profileStorage.getItem('myPrefs'), {})
 };
 
 let weatherPrefs = {
@@ -157,14 +157,14 @@ let weatherPrefs = {
     lon: -94.3788,
     name: "Lee's Summit",
     unit: "fahrenheit",
-    ...safeParse(localStorage.getItem('myWeatherPrefs'), {})
+    ...safeParse(profileStorage.getItem('myWeatherPrefs'), {})
 };
 
-let localMain = safeParse(localStorage.getItem('myShortcuts'), null);
-let mainShortcuts = (Array.isArray(localMain)) ? localMain : [...DEFAULT_MAIN_SHORTCUTS];
+let localMain = safeParse(profileStorage.getItem('myShortcuts'), null);
+let mainShortcuts = (Array.isArray(localMain)) ? localMain : workProfile ? [] : [...DEFAULT_MAIN_SHORTCUTS];
 
-let localSb = safeParse(localStorage.getItem('mySbShortcuts'), null);
-let sbShortcuts = (Array.isArray(localSb)) ? localSb : [...DEFAULT_SB_SHORTCUTS];
+let localSb = safeParse(profileStorage.getItem('mySbShortcuts'), null);
+let sbShortcuts = (Array.isArray(localSb)) ? localSb : workProfile ? [] : [...DEFAULT_SB_SHORTCUTS];
 
 const ICONS = {
     '1337x.to': 'magnet', 'amazon.com': 'amazon', 'tv.apple.com': 'appletv',
@@ -302,7 +302,7 @@ function getRotationIntervalMs(freq) {
 }
 
 async function resolveTablissWallpaper(forceNext = false) {
-    let state = safeParse(localStorage.getItem('myTablissState'), {
+    let state = safeParse(profileStorage.getItem('myTablissState'), {
         index: -1,
         lastChanged: 0,
         liveUrl: null,
@@ -322,7 +322,7 @@ async function resolveTablissWallpaper(forceNext = false) {
                     state.liveUrl = data.urls.full || data.urls.regular;
                     state.liveCredit = `${data.user.name} • Tabliss Official`;
                     state.lastChanged = now;
-                    localStorage.setItem('myTablissState', JSON.stringify(state));
+                    profileStorage.setItem('myTablissState', JSON.stringify(state));
                     return { url: state.liveUrl, credit: state.liveCredit };
                 }
             } catch (e) {}
@@ -331,7 +331,7 @@ async function resolveTablissWallpaper(forceNext = false) {
         state.liveUrl = null;
         state.liveCredit = null;
         state.lastChanged = now;
-        localStorage.setItem('myTablissState', JSON.stringify(state));
+        profileStorage.setItem('myTablissState', JSON.stringify(state));
     }
 
     if (state.liveUrl) return { url: state.liveUrl, credit: state.liveCredit };
@@ -344,6 +344,7 @@ function showLandscape(item) {
     const apply = scene => {
         layer.style.backgroundImage = `url("${scene.url}")`;
         credit.textContent = scene.credit;
+        adjustBrightness(scene.url);
     };
     pendingPhoto = null;
     if (item.url === DEFAULT_WALLPAPER.url) return apply(item);
@@ -361,6 +362,7 @@ let pendingPhoto;
 
 async function nextTablissWallpaper() {
     showLandscape(await resolveTablissWallpaper(true));
+    githubSync.lookChanged();
 }
 
 function toggleLockWallpaper() {
@@ -421,7 +423,8 @@ function applyVisualFilters() {
 }
 
 function savePreferences() {
-    localStorage.setItem('myPrefs', JSON.stringify(prefs));
+    profileStorage.setItem('myPrefs', JSON.stringify(prefs));
+    githubSync.lookChanged();
 }
 
 // --- 5. SHORTCUTS & RENDERING ---
@@ -435,7 +438,7 @@ function siteURL(value) {
 
 function shortcutIcon(site, domain, refresh = false) {
     if (typeof site.customImg === 'string' && site.customImg.startsWith('logo:')) return bundledLogo(site.customImg);
-    if (!site.customImg && prefs.svgIcons) return icon(ICONS[domain] || 'globe');
+    if (!site.customImg && (prefs.svgIcons || site.private)) return icon(ICONS[domain] || 'globe');
     const img = new Image();
     img.alt = '';
     img.draggable = false;
@@ -475,10 +478,10 @@ async function persistShortcuts(publish = true) {
     const cached = [];
     for (const [key, value] of [['myShortcuts', mainShortcuts], ['mySbShortcuts', sbShortcuts]]) {
         try {
-            localStorage.setItem(key, JSON.stringify(value));
+            profileStorage.setItem(key, JSON.stringify(value));
             cached.push(true);
         } catch {
-            localStorage.removeItem(key);
+            profileStorage.removeItem(key);
             cached.push(false);
         }
     }
@@ -496,11 +499,11 @@ async function persistShortcuts(publish = true) {
 
 // Keep already-open start page tabs up to date without triggering new writes.
 window.addEventListener('storage', event => {
-    if (!['myShortcuts', 'mySbShortcuts'].includes(event.key)) return;
-    const list = safeParse(localStorage.getItem(event.key), null);
+    if (!['myShortcuts', 'mySbShortcuts'].includes(storageEventKey(event))) return;
+    const list = safeParse(profileStorage.getItem(storageEventKey(event)), null);
     if (!Array.isArray(list)) return;
     shortcutRevision++;
-    if (event.key === 'myShortcuts') mainShortcuts = list;
+    if (storageEventKey(event) === 'myShortcuts') mainShortcuts = list;
     else sbShortcuts = list;
     renderGrids();
 });
@@ -516,6 +519,7 @@ function renderList(container, sites, type, refreshIcons) {
     const main = type === 'main';
     const fragment = document.createDocumentFragment();
     sites.forEach((site, index) => {
+        if (main && currentFolder && site?.folder !== currentFolder) return;
         const url = siteURL(site?.url);
         if (!url) return;
         const domain = url.hostname.replace(/^www\./, '');
@@ -532,7 +536,8 @@ function renderList(container, sites, type, refreshIcons) {
         const link = document.createElement('a');
         link.className = main ? 'icon-box' : 'sb-icon';
         link.href = url.href;
-        link.title = name;
+        link.title = name + (site.private ? ' · Private' : '');
+        if (site.private) item.classList.add('private-link');
         link.draggable = false;
         link.append(shortcutIcon(site, domain, refreshIcons));
         const action = document.createElement('button');
@@ -564,6 +569,7 @@ function renderList(container, sites, type, refreshIcons) {
 }
 
 function renderGrids(refreshIcons = false) {
+    drawFolders();
     renderList(document.getElementById('shortcut-grid'), mainShortcuts, 'main', refreshIcons);
     renderList(document.getElementById('left-sidebar'), sbShortcuts, 'sidebar', refreshIcons);
 }
@@ -585,6 +591,9 @@ function syncToggles() {
 }
 
 async function updateUI() {
+    applyLayout();
+    drawFolders();
+    adjustBrightness(null);
     document.getElementById('weather-widget').style.display = prefs.weatherOn ? 'block' : 'none';
     document.getElementById('shortcut-grid').style.display = prefs.shortcutsOn ? 'grid' : 'none';
     document.getElementById('wp-controls-box').style.display = prefs.wpOn ? 'block' : 'none';
@@ -603,9 +612,10 @@ async function updateUI() {
     if (!prefs.wpOn || prefs.wpMode === 'mesh') {
         bgLayer.style.backgroundImage = MESH_GRADIENT;
     } else if (prefs.wpMode === 'custom') {
-        let savedBg = await dbGet('myWallpaper') || localStorage.getItem('myWallpaper') || 'none';
+        let savedBg = await dbGet('myWallpaper') || profileStorage.getItem('myWallpaper') || 'none';
         if (savedBg && savedBg !== 'none') {
             bgLayer.style.backgroundImage = `url('${savedBg}')`;
+            adjustBrightness(savedBg);
         } else {
             bgLayer.style.backgroundImage = MESH_GRADIENT;
         }
@@ -671,7 +681,7 @@ function toggleWeatherMenu(e) {
 function toggleWeatherUnit(e) {
     if (e) e.stopPropagation();
     weatherPrefs.unit = weatherPrefs.unit === 'fahrenheit' ? 'celsius' : 'fahrenheit';
-    localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
+    profileStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
     fetchWeather();
     document.getElementById('weather-dropdown').style.display = 'none';
     document.getElementById('weather-menu-btn').setAttribute('aria-expanded', 'false');
@@ -698,7 +708,7 @@ async function saveWeatherLocation() {
                 weatherPrefs.lat = data.results[0].latitude;
                 weatherPrefs.lon = data.results[0].longitude;
                 weatherPrefs.name = data.results[0].name;
-                localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
+                profileStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
                 fetchWeather();
                 closeWeatherLocModal();
                 showToast(`Weather set to ${weatherPrefs.name}`);
@@ -782,16 +792,19 @@ async function executeMenuAction(action) {
     else if (action === 'edit') openAddModal(type, sc);
     else if (action === 'image') document.getElementById('shortcut-image-input').click();
     else if (action === 'delete') {
+        const records = archive([{ site: sc, type }]);
+        if (!records) return;
         list.splice(idx, 1);
         renderGrids();
-        if (!await persistShortcuts()) return;
+        if (!await persistShortcuts(!sc.private)) return;
         showToast(`Removed “${sc.name || sc.url}”`, async () => {
             const current = sitesFor(type);
             if (current.some(site => siteURL(site.url)?.href === siteURL(sc.url)?.href)) return;
             current.splice(idx, 0, sc);
             if (type === 'main') sortShortcutsAlphabetically();
             renderGrids();
-            await persistShortcuts();
+            await persistShortcuts(!sc.private);
+            forgetDeleted(records[0].id);
         });
     }
 }
@@ -965,7 +978,7 @@ async function applyCustomImage(event) {
         } else if (sitesFor(type).includes(site)) {
             site.customImg = image;
             renderGrids();
-            if (await persistShortcuts()) showToast('Shortcut image saved');
+            if (await persistShortcuts(!site.private)) showToast('Shortcut image saved');
         }
     } catch {
         showToast('Could not load that image. Try a different file.');
@@ -983,6 +996,12 @@ function openAddModal(listType, site = null) {
     const url = document.getElementById('new-site-url');
     document.getElementById('modal-title').textContent = site ? 'Edit site' : main ? 'Add site' : 'Add to sidebar';
     name.value = site?.name || '';
+    name.dataset.suggestion = '';
+    ui('site-folder').hidden = !main;
+    ui('site-folder').value = site?.folder || (site ? '' : currentFolder);
+    ui('site-private').checked = !!site?.private;
+    ui('privacy-note').hidden = !site?.private;
+    ui('similar-site').textContent = '';
     name.parentElement.hidden = !main;
     url.value = site?.url || '';
     draftImage = site?.customImg || '';
@@ -1026,6 +1045,16 @@ async function saveNewSite() {
         return showToast('That address is already in this list');
     }
     const site = activeSite || {};
+    const isPrivate = ui('site-private').checked;
+    const publish = !isPrivate || !!activeSite && !site.private;
+    if (activeSite?.private && !isPrivate && githubSync.enabled &&
+        !confirm('Publish this private shortcut, its full address and image to public GitHub history?')) return;
+    if (isPrivate) site.private = true;
+    else delete site.private;
+    const folder = ui('site-folder').value.trim();
+    if (main && folder) site.folder = folder;
+    else delete site.folder;
+    if (main && currentFolder) currentFolder = folder;
     site.url = url;
     if (main) site.name = name;
     if (main || draftImage) site.customImg = draftImage;
@@ -1034,7 +1063,8 @@ async function saveNewSite() {
     if (main) sortShortcutsAlphabetically();
     renderGrids();
     closeAddModal();
-    if (!await persistShortcuts()) return;
+    if (!await persistShortcuts(publish)) return;
+    if (isPrivate) return showToast('Private shortcut saved locally');
     if (githubSync.connected) showToast('Saved locally · Syncing…').dataset.sync = '';
     else if (githubSync.enabled) showToast('Saved locally. Reconnect in GitHub sync to publish.');
     else showToast('Saved in this browser');
@@ -1055,7 +1085,7 @@ function mergeShortcuts(local, previous, incoming, defaults) {
     for (const site of local) {
         const key = id(site);
         const original = base.get(key);
-        if (!original || site.name !== original.name || (site.customImg || '') !== (original.customImg || '')) {
+        if (site.private || !original || site.folder !== original.folder || site.name !== original.name || (site.customImg || '') !== (original.customImg || '')) {
             result.push(site);
         } else if (remote.has(key)) {
             result.push(remote.get(key));
@@ -1077,16 +1107,16 @@ async function applyShortcutData(data, previous, replace, loadSettings) {
         }
         if (data.weatherPrefs) {
             weatherPrefs = { ...weatherPrefs, ...data.weatherPrefs };
-            localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
+            profileStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs));
         }
         if (data.wallpaper && data.wallpaper !== 'none') await dbSet('myWallpaper', data.wallpaper);
         syncToggles();
         fetchWeather();
         updateUI();
     }
-    const main = replace ? data.mainShortcuts : mergeShortcuts(
+    const main = replace ? keepPrivate(mainShortcuts, data.mainShortcuts) : mergeShortcuts(
         mainShortcuts, previous?.mainShortcuts, data.mainShortcuts, DEFAULT_MAIN_SHORTCUTS);
-    const sidebar = replace ? data.sbShortcuts : mergeShortcuts(
+    const sidebar = replace ? keepPrivate(sbShortcuts, data.sbShortcuts) : mergeShortcuts(
         sbShortcuts, previous?.sbShortcuts, data.sbShortcuts, DEFAULT_SB_SHORTCUTS);
     sortShortcutsAlphabetically(main);
     if (!replace && JSON.stringify(main) === JSON.stringify(mainShortcuts) &&
@@ -1107,9 +1137,8 @@ async function exportData() {
     const data = {
         prefs: { ...prefs, unsplashKey: undefined },
         weatherPrefs: weatherPrefs,
-        wallpaper: await dbGet('myWallpaper') || localStorage.getItem('myWallpaper') || 'none',
-        sbShortcuts: sbShortcuts,
-        mainShortcuts: mainShortcuts
+        wallpaper: await dbGet('myWallpaper') || profileStorage.getItem('myWallpaper') || 'none',
+        ...publicLists()
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1134,9 +1163,9 @@ async function importData(event) {
                 savePreferences();
                 updateClock();
             }
-            if (data.weatherPrefs) { weatherPrefs = data.weatherPrefs; localStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs)); }
-            if (Array.isArray(data.mainShortcuts)) mainShortcuts = data.mainShortcuts;
-            if (Array.isArray(data.sbShortcuts)) sbShortcuts = data.sbShortcuts;
+            if (data.weatherPrefs) { weatherPrefs = data.weatherPrefs; profileStorage.setItem('myWeatherPrefs', JSON.stringify(weatherPrefs)); }
+            if (Array.isArray(data.mainShortcuts)) mainShortcuts = keepPrivate(mainShortcuts, data.mainShortcuts);
+            if (Array.isArray(data.sbShortcuts)) sbShortcuts = keepPrivate(sbShortcuts, data.sbShortcuts);
             if (data.wallpaper) await dbSet('myWallpaper', data.wallpaper);
             if (await persistShortcuts()) window.location.reload();
         } catch(err) { showToast("Invalid JSON file"); }
@@ -1182,6 +1211,7 @@ function scheduleClock() {
     clockTimer = setTimeout(scheduleClock, 60000 - Date.now() % 60000);
 }
 document.addEventListener('visibilitychange', scheduleClock);
+initFeatures();
 scheduleClock();
 syncToggles();
 if (!prefs.manualSort) sortShortcutsAlphabetically();

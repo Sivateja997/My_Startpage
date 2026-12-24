@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "My Startpage",
+  "description": "Open My Startpage on GitHub Pages in each new tab.",
+  "version": "1.0.0",
+  "chrome_url_overrides": { "newtab": "newtab.html" }
+}

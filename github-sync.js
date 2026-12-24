@@ -26,13 +26,41 @@ const githubSync = (() => {
     let timer;
     let busy = false;
     let refreshing = false;
+    let refreshError = false;
+    let uploadError = false;
+    const lookKey = 'My_Startpage:lookMode';
+    const lookMode = () => profileStorage.getItem(lookKey);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    function indicator() {
+        const state = config();
+        const warning = ['Check sync', 'Review changes'].includes(summary.textContent);
+        const label = !navigator.onLine ? 'Offline' : uploadError ? 'Sync failed' : warning ? summary.textContent :
+            busy ? 'Syncing' : state?.pending ? 'Pending' : refreshError ? 'Check failed' :
+            refreshing ? 'Checking' : state ? token ? 'Synced' : 'Reconnect' : 'Local';
+        const button = element('sync-indicator');
+        button.title = 'GitHub · ' + label;
+        button.dataset.warning = String(warning || refreshError || !!state?.pending || !navigator.onLine);
+        element('sync-label').textContent = workProfile ? 'Work · ' + label : label;
+    }
+
+    element('sync-indicator').onclick = event => {
+        if (element('side-panel').inert) toggleMenu(event);
+        const section = element(refreshError && !config()?.pending ? 'metadata-settings' : 'github-settings');
+        section.open = true;
+        section.scrollIntoView({ block: 'nearest' });
+    };
+    window.addEventListener('offline', indicator);
+    window.addEventListener('online', indicator);
+
 
     function config() {
-        return safeParse(localStorage.getItem(storageKey), null);
+        return safeParse(profileStorage.getItem(storageKey), null);
     }
 
     function render(message = '') {
         const state = config();
+        uploadError = !!(state?.pending && message);
         setup.hidden = !!token;
         input.disabled = !secure || busy;
         remember.disabled = !secure || busy;
@@ -52,6 +80,13 @@ const githubSync = (() => {
             state && !token ? 'Reconnect to resume automatic sync. Local changes are saved.' :
             state?.pending ? 'Saved here. Will retry automatically.' :
             state ? 'Shortcut changes sync automatically to GitHub.' : '');
+        indicator();
+        const mode = lookMode();
+        element('look-state').textContent = mode === 'share' ? 'Appearance and wallpaper changes publish to public GitHub history.' :
+            mode === 'follow' ? 'Following GitHub appearance on this profile.' : 'Local to this profile. Sharing publishes future wallpaper and layout changes.';
+        element('stop-look').hidden = !mode;
+        element('push-look').hidden = mode === 'share';
+        element('pull-look').hidden = mode === 'follow';
     }
 
     // Never use the general storage helper's localStorage fallback for tokens.
@@ -85,21 +120,23 @@ const githubSync = (() => {
         token = '';
         if (!state?.saved) return;
         state.saved = false;
-        localStorage.setItem(storageKey, JSON.stringify(state));
+        profileStorage.setItem(storageKey, JSON.stringify(state));
         await storeCredential(null).catch(() => {});
     }
 
-    async function request(body) {
+    async function request(body, { url = endpoint + (body ? '' : '?ref=main'), etag } = {}) {
         if (body && !token) throw new Error('Reconnect before publishing changes.');
         const headers = { Accept: 'application/vnd.github+json' };
         if (token) headers.Authorization = 'Bearer ' + token;
         if (body) headers['Content-Type'] = 'application/json';
-        const result = await fetch(endpoint + (body ? '' : '?ref=main'), {
+        if (etag) headers['If-None-Match'] = etag;
+        const result = await fetch(url, {
             method: body ? 'PUT' : 'GET',
             headers,
             body: body ? JSON.stringify(body) : undefined,
             cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(token ? 20000 : 6000)
         });
+        if (result.status === 304 && etag) return null;
         if (!result.ok) {
             if (!token) {
                 const limited = [403, 429].includes(result.status);
@@ -117,7 +154,8 @@ const githubSync = (() => {
             error.auth = [401, 403, 404].includes(result.status);
             throw error;
         }
-        return result.json();
+        const payload = await result.json();
+        return { payload, etag: result.headers.get('ETag') };
     }
 
     function validateLists(data) {
@@ -129,35 +167,61 @@ const githubSync = (() => {
         return data;
     }
 
-    async function readRemote() {
-        const file = await request();
+    function decodeFile(file) {
         if (!file.sha || file.encoding !== 'base64' || !file.content) {
             throw new Error('Cannot read data.json. Check its format and size.');
         }
         const bytes = Uint8Array.from(atob(file.content), ch => ch.charCodeAt(0));
-        const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-        return { sha: file.sha, data: validateLists(data) };
+        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     }
 
-    async function writeRemote(remote, expectedSha) {
-        const { data, sha } = remote;
-        // Retrying after a lost response should not commit the same lists twice.
-        if (JSON.stringify(data.mainShortcuts) === JSON.stringify(mainShortcuts) &&
-            JSON.stringify(data.sbShortcuts) === JSON.stringify(sbShortcuts)) return sha;
-        if (sha !== expectedSha) {
-            throw Object.assign(new Error('GitHub also changed.'), { conflict: true });
+    async function history() {
+        const url = endpoint.split('/contents/')[0] + '/commits?sha=main&path=data.json&per_page=20';
+        return (await request(null, { url })).payload;
+    }
+
+    async function atVersion(sha) {
+        if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid commit.');
+        const { payload } = await request(null, { url: endpoint + '?ref=' + sha });
+        const file = decodeFile(payload);
+        if (workProfile && !file.work) throw new Error('This version has no Work profile.');
+        return validateLists(profileData(file));
+    }
+
+    async function readRemote(previous) {
+        const response = await request(null, { etag: previous?.etag });
+        if (!response) return { sha: previous.sha, data: previous, etag: previous.etag };
+        const { payload, etag } = response;
+        const file = decodeFile(payload);
+        return { sha: payload.sha, data: validateLists(profileData(file)), file, etag };
+    }
+
+    async function writeRemote(remote, state, force) {
+        const { data, sha, file } = remote;
+        const local = structuredClone(publicLists());
+        let lists = local;
+        if (!force && state.sha !== sha) {
+            const base = await dbGet(baselineKey);
+            if (!base || base.sha !== state.sha || (state.lookPending && !same(base.appearance, data.appearance))) {
+                throw Object.assign(new Error('GitHub also changed.'), { conflict: true });
+            }
+            lists = mergePublished(base, local, data);
         }
-        // Preserve other fields from GitHub. Browser settings never enter the commit.
-        const updated = { ...data, mainShortcuts, sbShortcuts };
+        const next = { ...data, ...lists };
+        if (state?.lookPending && lookMode() === 'share') next.appearance = await sharedLook();
+        const mergedFrom = same(lists, local) ? null : local;
+        if (same(data, next)) return { sha, data, mergedFrom };
+        // Preserve unrelated fields and the other profile exactly as received.
+        const updated = workProfile ? { ...file, work: next } : next;
         const bytes = new TextEncoder().encode(JSON.stringify(updated, null, 2) + '\n');
         if (bytes.length > 950000) throw new Error('Reset some shortcut images to reduce the size of data.json.');
         let binary = '';
         for (const byte of bytes) binary += String.fromCharCode(byte);
-        const result = await request({
+        const { payload: result } = await request({
             branch: 'main', sha, message: 'Update start page shortcuts', content: btoa(binary)
         });
         if (!result.content?.sha) throw new Error('GitHub did not confirm the update.');
-        return result.content.sha;
+        return { sha: result.content.sha, data: next, mergedFrom };
     }
 
     function schedule(delay = 500) {
@@ -165,11 +229,16 @@ const githubSync = (() => {
         if (token) timer = setTimeout(() => run(), delay);
     }
 
-    function changed() {
+    function lookChanged() {
+        if (lookMode() === 'share') changed(true);
+    }
+
+    function changed(look = false) {
         const state = config();
         if (!state) return;
+        if (look) state.lookPending = true;
         state.pending = crypto.randomUUID();
-        localStorage.setItem(storageKey, JSON.stringify(state));
+        profileStorage.setItem(storageKey, JSON.stringify(state));
         render();
         if (!state.conflict) schedule();
     }
@@ -187,8 +256,8 @@ const githubSync = (() => {
         if (mode === 'auto' && (!state || connecting || state.conflict)) return;
         if (connecting && !input.value.trim()) return render('Enter your fine-grained GitHub token.');
         if (choosing && !confirm(mode === 'publish'
-            ? 'Replace GitHub shortcuts with ALL shortcuts in this browser? Names, full URLs and custom images become public in Git history.'
-            : 'Replace shortcuts in this browser with GitHub’s list? Future edits, removals and images will be public.')) return;
+            ? 'Replace GitHub shortcuts for this profile with its non-private shortcuts? Names, full URLs and custom images become public in Git history.'
+            : 'Replace non-private shortcuts in this profile with GitHub’s list? Future edits, removals and images will be public.')) return;
         if (connecting) {
             token = input.value.trim();
             input.value = '';
@@ -204,15 +273,20 @@ const githubSync = (() => {
                 if (choosing) errorMessage = 'Shortcuts changed during setup. Please choose again.';
                 return;
             }
-            let sha = remote.sha;
-            if (mode === 'publish' || (!choosing && state.pending)) {
-                sha = await writeRemote(remote, choosing ? remote.sha : state.sha);
-            } else if (choosing || state.sha !== sha) {
-                mainShortcuts = remote.data.mainShortcuts;
-                sbShortcuts = remote.data.sbShortcuts;
-                sortShortcutsAlphabetically();
-                renderGrids();
-                if (!await persistShortcuts(false)) throw new Error('Could not store shortcuts locally.');
+            const writing = mode === 'publish' || (!choosing && state.pending);
+            const result = writing ? await writeRemote(remote, state, choosing) : remote;
+            const { sha, data } = result;
+            const unchanged = shortcutRevision === revision && same(config(), state);
+            const downloaded = !!result.mergedFrom || (!writing && unchanged && (choosing || state.sha !== sha));
+            if (downloaded) {
+                // A local edit made during a merged PUT must retain the other
+                // device's additions too, even before the next queued upload.
+                const lists = result.mergedFrom && !unchanged
+                    ? mergePublished(result.mergedFrom, publicLists(), data) : data;
+                await applyShortcutData(lists, null, true, false);
+            }
+            if (lookMode() && data.appearance && (!state?.lookPending || mode === 'download') && same(config(), state)) {
+                await useLook(data.appearance);
             }
             let saved = state?.saved;
             if (connecting) {
@@ -229,11 +303,11 @@ const githubSync = (() => {
             const latest = config();
             if (state && !latest) { token = ''; return; }
             // Only acknowledge the revision sent. New edits during a PUT stay pending.
-            const downloaded = mode === 'download' || (!choosing && !state.pending && state.sha !== remote.sha);
             const edited = shortcutRevision !== revision + Number(downloaded) || latest?.pending !== state?.pending;
             const pending = edited ? latest?.pending || crypto.randomUUID() : null;
-            localStorage.setItem(storageKey, JSON.stringify({ sha, pending, saved }));
-            if (!edited) await saveSnapshot(sha, { mainShortcuts, sbShortcuts });
+            const lookPending = edited && latest?.lookPending;
+            profileStorage.setItem(storageKey, JSON.stringify({ sha, pending, saved, lookPending }));
+            await saveSnapshot(sha, data, result.etag);
             recordCheck('GitHub');
             if (choosing || connecting) showToast('Automatic GitHub sync enabled');
             const toast = document.querySelector('.toast[data-sync]');
@@ -244,7 +318,7 @@ const githubSync = (() => {
             if (err.auth) await forgetRejectedToken(latest);
             else if (connecting) token = '';
             if (err.conflict && latest) {
-                localStorage.setItem(storageKey, JSON.stringify({ ...latest, conflict: true }));
+                profileStorage.setItem(storageKey, JSON.stringify({ ...latest, conflict: true }));
                 errorMessage = '';
                 showToast('GitHub also changed. Review both lists in Customize → GitHub sync.');
             } else if (latest?.pending) {
@@ -260,6 +334,33 @@ const githubSync = (() => {
         }
     }
 
+    element('push-look').onclick = () => {
+        if (!config() || !token) return showToast('Connect GitHub sync first.');
+        if (!confirm('Publish this layout and wallpaper, including future uploaded images, to public GitHub history?')) return;
+        profileStorage.setItem(lookKey, 'share');
+        lookChanged();
+    };
+    element('pull-look').onclick = async () => {
+        if (busy || refreshing || config()?.pending) return showToast('Finish syncing before changing appearance.');
+        if (!confirm('Replace the current layout and wallpaper with the GitHub look and follow updates?')) return;
+        try {
+            const { data } = await readRemote();
+            if (!data.appearance) return showToast('No appearance shared for this profile yet.');
+            await useLook(data.appearance);
+            profileStorage.setItem(lookKey, 'follow');
+            render();
+        } catch (error) { showToast(error.message); }
+    };
+    element('stop-look').onclick = () => {
+        profileStorage.removeItem(lookKey);
+        const state = config();
+        if (state?.lookPending) {
+            delete state.lookPending;
+            profileStorage.setItem(storageKey, JSON.stringify(state));
+        }
+        render();
+    };
+
     publish.onclick = () => run('publish');
     download.onclick = () => run('download');
     reconnect.onclick = () => run('reconnect');
@@ -270,7 +371,8 @@ const githubSync = (() => {
         token = input.value = '';
         remember.checked = false;
         const saved = config()?.saved;
-        localStorage.removeItem(storageKey);
+        profileStorage.removeItem(storageKey);
+        profileStorage.removeItem(lookKey);
         render();
         if (saved) {
             try { await storeCredential(null); }
@@ -284,12 +386,12 @@ const githubSync = (() => {
     });
     window.addEventListener('pageshow', event => { if (event.persisted) start(); });
 
-    function saveSnapshot(sha, { mainShortcuts, sbShortcuts }) {
-        return dbSet(baselineKey, { sha, mainShortcuts, sbShortcuts });
+    function saveSnapshot(sha, { mainShortcuts, sbShortcuts, appearance }, etag) {
+        return dbSet(baselineKey, { sha, mainShortcuts, sbShortcuts, appearance, etag });
     }
 
     function lastCheck() {
-        return safeParse(localStorage.getItem(checkedKey), {});
+        return safeParse(profileStorage.getItem(checkedKey), {});
     }
 
     function displayCheck() {
@@ -300,13 +402,14 @@ const githubSync = (() => {
     }
 
     function recordCheck(source) {
-        localStorage.setItem(checkedKey, JSON.stringify({ source, time: Date.now() }));
+        refreshError = false;
+        profileStorage.setItem(checkedKey, JSON.stringify({ source, time: Date.now() }));
         displayCheck();
     }
 
-    async function readForRefresh(state, allowHostedCopy) {
+    async function readForRefresh(state, allowHostedCopy, previous) {
         try {
-            return await readRemote();
+            return await readRemote(previous);
         } catch (error) {
             if (error.auth && state && JSON.stringify(config()) === JSON.stringify(state)) {
                 // An expired publishing token should not block public reads.
@@ -320,7 +423,7 @@ const githubSync = (() => {
                 cache: 'no-store', signal: AbortSignal.timeout(6000)
             });
             if (!res.ok) throw error;
-            return { sha: null, data: validateLists(await res.json()) };
+            return { sha: null, data: validateLists(profileData(await res.json())) };
         }
     }
 
@@ -334,11 +437,13 @@ const githubSync = (() => {
         }
         const revision = shortcutRevision;
         refreshing = true;
+        indicator();
         refreshButton.disabled = reset.disabled = true;
         refreshStatus.textContent = 'Checking GitHub…';
         try {
             const previous = await dbGet(baselineKey);
-            const { sha, data } = await readForRefresh(state, !previous?.sha && !state && !replace);
+            const { sha, data, etag } = await readForRefresh(state, !previous?.sha && !state && !replace,
+                firstVisit || replace ? null : previous);
             if (shortcutRevision !== revision || JSON.stringify(config()) !== JSON.stringify(state)) {
                 refreshStatus.textContent = 'Local changes kept. Refresh again when ready.';
                 return;
@@ -346,17 +451,20 @@ const githubSync = (() => {
             if (replace || firstVisit || !sha || previous?.sha !== sha || (state && state.sha !== sha)) {
                 await applyShortcutData(data, previous, replace || firstVisit || !!state, replace || firstVisit);
                 if (state && JSON.stringify(config()) === JSON.stringify(state)) {
-                    localStorage.setItem(storageKey, JSON.stringify({ ...state, sha }));
+                    profileStorage.setItem(storageKey, JSON.stringify({ ...state, sha }));
                 }
-                await saveSnapshot(sha, data);
+                if (lookMode() && !same(previous?.appearance, data.appearance)) await useLook(data.appearance);
+                await saveSnapshot(sha, data, etag);
             }
             recordCheck(sha ? 'GitHub' : 'Hosted copy');
             if (manual) showToast(sha ? 'Shortcuts refreshed from GitHub' : 'Using the hosted copy. GitHub is unavailable.');
         } catch (error) {
+            refreshError = true;
             const reason = error instanceof TypeError ? 'Check your network connection.' : error.message;
             refreshStatus.textContent = 'Refresh failed. Kept saved shortcuts. ' + reason;
         } finally {
             refreshing = false;
+            indicator();
             refreshButton.disabled = reset.disabled = busy;
         }
     }
@@ -371,7 +479,7 @@ const githubSync = (() => {
         else if (frequency.value === 'auto' && Date.now() - (lastCheck().time || 0) >= 60000) check();
     }
 
-    frequency.onchange = () => localStorage.setItem(frequencyKey, frequency.value);
+    frequency.onchange = () => profileStorage.setItem(frequencyKey, frequency.value);
     refreshButton.onclick = () => check({ manual: true });
     reset.onclick = () => {
         if (confirm('Replace this browser’s shortcuts and preferences with the latest GitHub data.json?')) {
@@ -380,9 +488,11 @@ const githubSync = (() => {
     };
     window.addEventListener('online', resume);
     window.addEventListener('storage', event => {
-        if (event.key === checkedKey) displayCheck();
-        if (event.key === frequencyKey) frequency.value = event.newValue || 'auto';
-        if (event.key !== storageKey) return;
+        const key = storageEventKey(event);
+        if (key === checkedKey) displayCheck();
+        if (key === lookKey) render();
+        if (key === frequencyKey) frequency.value = event.newValue || 'auto';
+        if (key !== storageKey) return;
         const state = config();
         if (!state) token = '';
         render();
@@ -396,7 +506,7 @@ const githubSync = (() => {
     }, 300000);
 
     async function start(firstVisit = false) {
-        frequency.value = localStorage.getItem(frequencyKey) || 'auto';
+        frequency.value = profileStorage.getItem(frequencyKey) || 'auto';
         displayCheck();
         let message = '';
         if (secure && config()?.saved) {
@@ -411,6 +521,6 @@ const githubSync = (() => {
     return {
         get enabled() { return !!config(); },
         get connected() { return !!token; },
-        changed, start
+        changed, start, history, atVersion, lookChanged
     };
 })();
