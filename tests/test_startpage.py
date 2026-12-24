@@ -15,10 +15,23 @@ API = "https://api.github.com/repos/Sivateja997/My_Startpage/contents/data.json"
 TOKEN = "github_pat_" + "mock-test-value"
 
 
+class SiteHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/sw.js" and getattr(self.server, "updated", False):
+            worker = (ROOT / "sw.js").read_bytes() + b"\n// new release"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.send_header("Content-Length", str(len(worker)))
+            self.end_headers()
+            self.wfile.write(worker)
+            return
+        super().do_GET()
+
+
 class StartpageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=ROOT))
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SiteHandler, directory=ROOT))
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch(executable_path=shutil.which("chromium"))
@@ -38,6 +51,7 @@ class StartpageTest(unittest.TestCase):
         self.failure = None
         self.requests = []
         self.public_reads = 0
+        self.mutable_keys = {"mainShortcuts", "sbShortcuts"}
         self.errors = []
         self.page = self.new_browser()
 
@@ -85,7 +99,7 @@ class StartpageTest(unittest.TestCase):
         self.assertEqual(body["sha"], str(self.sha))
         changed = json.loads(base64.b64decode(body["content"]))
         self.assertNotIn(TOKEN, json.dumps(changed))
-        for key in self.remote.keys() - {"mainShortcuts", "sbShortcuts"}:
+        for key in self.remote.keys() - self.mutable_keys:
             self.assertEqual(self.remote[key], changed[key])
         self.remote = changed
         self.sha += 1
@@ -285,6 +299,7 @@ class StartpageTest(unittest.TestCase):
         self.failure = ("PUT", 403)
         self.add("Saved", "saved.example")
         expect(page.locator("#sync-status")).to_contain_text("Read and write")
+        expect(page.locator("#sync-label")).to_have_text("Sync failed")
         expect(page.locator("[data-name=saved]")).to_be_visible()
         page.reload()
         expect(page.locator("#sync-summary")).to_have_text("Reconnect")
@@ -343,6 +358,7 @@ class StartpageTest(unittest.TestCase):
         other = page.context.new_page()
         other.route("https://**", lambda route: route.abort())
         other.goto(page.url)
+        page.bring_to_front()
         label = "Café <img src=x> 中文"
         self.add(label, "example.org/文")
         expect(other.get_by_text(label, exact=True)).to_be_visible()
@@ -360,6 +376,7 @@ class StartpageTest(unittest.TestCase):
         page.reload()
         expect(page.locator("[data-name=edited]")).to_have_count(0)
         expect(other.locator("[data-name=edited]")).to_have_count(0)
+        self.assertTrue(page.evaluate("deletedLinks().some(entry => entry.site.name === 'Edited')"))
         self.assertFalse(self.requests)
         other.close()
 
@@ -494,8 +511,12 @@ class StartpageTest(unittest.TestCase):
         self.page.reload()
         expect(self.page.locator("[data-name=remote]")).to_be_visible()
         expect(self.page.locator(".shortcut-label")).to_have_count(1)
+        # Both devices edit the same address differently.
+        self.remote["mainShortcuts"][0]["name"] = "Theirs"
         self.sha += 1
-        self.add("Local", "local.example")
+        self.menu("Remote", "Edit")
+        self.page.fill("#new-site-name", "Local")
+        self.page.click("#add-site-overlay .btn-save")
         expect(self.page.locator("#sync-summary")).to_have_text("Review changes")
         self.page.reload()
         expect(self.page.locator("[data-name=local]")).to_be_visible()
@@ -509,6 +530,244 @@ class StartpageTest(unittest.TestCase):
         self.page.click("#use-remote")
         self.synced()
         expect(self.page.locator("[data-name=local]")).to_have_count(0)
+
+    def test_private_shortcuts_and_smart_merge(self):
+        page = self.page
+        self.enable("use-remote")
+        page.click(".add-site")
+        page.fill("#new-site-url", "github.com/private")
+        expect(page.locator("#new-site-name")).to_have_value("GitHub")
+        page.fill("#new-site-name", "Secret")
+        page.check("#site-private")
+        page.click("#add-site-overlay .btn-save")
+        self.remote["mainShortcuts"].append({"name": "Theirs", "url": "https://theirs.example"})
+        self.sha += 1
+        self.add("Mine", "mine.example")
+        self.synced()
+        for name in ["Mine", "Theirs"]:
+            self.assertTrue(any(s["name"] == name for s in self.remote["mainShortcuts"]))
+            expect(page.locator(f'[data-name="{name.lower()}"]')).to_be_visible()
+        self.assertNotIn("github.com/private", json.dumps(self.remote))
+        self.assertNotIn("Secret", json.dumps(self.remote))
+        self.remote["sbShortcuts"].append({"url": "https://other.example"})
+        self.sha += 1
+        page.reload()
+        expect(page.locator('.sb-icon[title="other.example"]')).to_have_count(1)
+        expect(page.locator('[data-name="secret"].private-link')).to_be_visible()
+        with page.expect_download() as download:
+            page.evaluate("exportData()")
+        self.assertNotIn("github.com/private", download.value.path().read_text())
+        expect(self.new_browser().locator("[data-name=secret]")).to_have_count(0)
+
+    def test_new_edit_during_merged_upload(self):
+        self.enable("use-remote")
+        self.remote["mainShortcuts"].append({"name": "Theirs", "url": "https://theirs.example"})
+        self.sha += 1
+        held = []
+        self.page.route(API, lambda route: held.append(route), times=1)
+        with self.page.expect_request(lambda request: request.method == "PUT"):
+            self.add("First", "first.example")
+        self.add("Second", "second.example")
+        self.github(held.pop())
+        self.synced()
+        names = {site["name"] for site in self.remote["mainShortcuts"]}
+        self.assertTrue({"Theirs", "First", "Second"} <= names)
+        expect(self.page.locator("[data-name=theirs]")).to_be_visible()
+
+    def test_folders_bulk_delete_and_recovery(self):
+        page = self.page
+        self.add("Demo A", "demo-a.example")
+        self.add("Demo B", "demo-b.example")
+        page.click(".customize-btn")
+        page.click("#organize")
+        for label in ["Demo A", "Demo B"]:
+            page.locator("#library-list label").filter(has_text=label).locator("input").check()
+        page.fill("#move-folder", "Research")
+        page.click("#move-links")
+        expect(page.locator("#library-list")).to_contain_text("Research")
+        page.click("#library .close-btn")
+        page.get_by_role("button", name="Research", exact=True).click()
+        expect(page.locator(".shortcut-label")).to_have_count(2)
+        page.click(".customize-btn")
+        page.click("#organize")
+        for label in ["Demo A", "Demo B"]:
+            page.locator("#library-list label").filter(has_text=label).locator("input").check()
+        page.click("#delete-links")
+        expect(page.locator("[data-name='demo a']")).to_have_count(0)
+        page.click('[data-page="trash"]')
+        expect(page.locator("#library-list label")).to_have_count(2)
+        page.locator("#library-list button").first.click()
+        expect(page.locator("#library-list label")).to_have_count(1)
+        page.reload()
+        expect(page.locator("#folders")).to_contain_text("Research")
+        page.evaluate("""() => {
+            const links = deletedLinks();
+            links[0].time = 0;
+            profileStorage.setItem(trashKey, JSON.stringify(links));
+        }""")
+        self.assertEqual(page.evaluate("deletedLinks()"), [])
+
+    def test_profile_isolation_and_appearance_sync(self):
+        page = self.page
+        self.mutable_keys.add("appearance")
+        self.enable("use-remote")
+        page.click(".customize-btn")
+        page.click("#appearance summary")
+        page.select_option("#font", "serif")
+        page.check("#hoverLabels")
+        page.check("#autoDim")
+        page.fill("#iconSize", "42")
+        page.evaluate("prefs.unsplashKey = 'confidential-value'")
+        page.click("#push-look")
+        self.synced()
+        look = self.remote["appearance"]
+        self.assertEqual(look["iconSize"], 42)
+        self.assertTrue(look["autoDim"])
+        self.assertNotIn("confidential-value", json.dumps(self.remote))
+        other = self.new_browser()
+        other.click(".customize-btn")
+        other.click("#appearance summary")
+        other.click("#pull-look")
+        expect(other.locator("#hoverLabels")).to_be_checked()
+        expect(other.locator(".icon-box svg").first).to_have_css("height", "42px")
+        page.select_option("#profile", "work")
+        page.wait_for_url("**/?profile=work")
+        page.wait_for_function("profileStorage.getItem('My_Startpage:lastChecked')")
+        expect(page.locator("#sync-summary")).to_have_text("This browser")
+        expect(page.locator(".shortcut-label")).to_have_count(0)
+        self.add("Office", "office.example")
+        self.mutable_keys = {"work"}
+        self.enable()
+        self.assertEqual(self.remote["work"]["mainShortcuts"][0]["name"], "Office")
+        page.click(".customize-btn")
+        page.select_option("#profile", "personal")
+        page.wait_for_url(f"http://127.0.0.1:{self.server.server_port}/")
+        expect(page.locator("[data-name=office]")).to_have_count(0)
+        expect(page.locator("#hoverLabels")).to_be_checked()
+
+    def test_history_restores_selected_revision(self):
+        page = self.page
+        sha = "a" * 40
+        old = {"mainShortcuts": [{"url": "https://older.example", "name": "Older"}], "sbShortcuts": []}
+        page.route("https://api.github.com/repos/Sivateja997/My_Startpage/commits?*",
+                   lambda route: route.fulfill(json=[{"sha": sha, "commit": {"author": {"date": "2025-01-01T00:00:00Z"}}}]))
+        page.route(API + "?ref=" + sha, lambda route: route.fulfill(json={
+            "encoding": "base64", "sha": "old", "content": base64.b64encode(json.dumps(old).encode()).decode()
+        }))
+        self.settings()
+        page.click("#history-btn")
+        page.click("#library-list button")
+        expect(page.locator("[data-name=older]")).to_be_visible()
+        page.reload()
+        expect(page.locator(".shortcut-label")).to_have_count(1)
+        self.assertFalse(self.requests)
+
+    def test_similar_links_and_selected_check(self):
+        page = self.page
+        self.add("Same A", "duplicate.example/path")
+        self.add("Same B", "www.duplicate.example/path/?utm_source=other")
+        checks = []
+        def respond(route):
+            checks.append(route.request.method)
+            route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"})
+        page.route("https://duplicate.example/**", respond)
+        page.click(".customize-btn")
+        page.click("#organize")
+        page.click('[data-page="similar"]')
+        expect(page.locator("#library-list")).to_contain_text("Same A")
+        expect(page.locator("#library-list")).to_contain_text("Same B")
+        page.locator("#library-list label").filter(has_text="Same A").locator("input").check()
+        self.assertFalse(checks)
+        page.click("#check-links")
+        expect(page.locator("#library-list")).to_contain_text("404")
+        self.assertEqual(checks, ["HEAD"])
+
+    def test_offline_shell_and_keyboard(self):
+        page = self.page
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        page.evaluate("""document.querySelector('#shortcut-grid a').addEventListener('click', event => {
+            event.preventDefault();
+            window.openedShortcut = true;
+        })""")
+        page.keyboard.press("Alt+Shift+Digit1")
+        self.assertTrue(page.evaluate("window.openedShortcut"))
+        page.context.set_offline(True)
+        self.offline = True
+        page.reload()
+        expect(page.locator("#sync-label")).to_have_text("Offline")
+        expect(page.locator(".shortcut-label")).to_have_count(len(self.remote["mainShortcuts"]))
+        self.assertTrue(page.evaluate("""async () => (await (await caches.open((await caches.keys())[0])).keys())
+            .every(request => request.url.startsWith(location.origin) && !request.url.includes("data.json"))"""))
+
+    def test_app_update_prompt(self):
+        page = self.page
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        self.server.updated = True
+        self.addCleanup(setattr, self.server, "updated", False)
+        page.evaluate("async () => { await (await navigator.serviceWorker.ready).update(); }")
+        expect(page.locator("#update-app")).to_be_visible()
+        with page.expect_navigation():
+            page.click("#update-app")
+        expect(page.locator("#update-app")).to_be_hidden()
+        expect(page.locator(".shortcut-label")).to_have_count(len(self.remote["mainShortcuts"]))
+
+    def test_explicit_wallpaper_sharing(self):
+        page = self.page
+        self.mutable_keys.add("appearance")
+        self.enable("use-remote")
+        page.set_input_files("#file-input", ROOT / "assets/blue-hour.webp")
+        page.wait_for_function("prefs.wpMode === 'custom'")
+        self.assertNotIn("appearance", self.remote)
+        page.click(".customize-btn")
+        page.click("#appearance summary")
+        page.click("#push-look")
+        self.synced()
+        self.assertTrue(self.remote["appearance"]["wallpaper"].startswith("data:image/"))
+        other = self.new_browser()
+        other.click(".customize-btn")
+        other.click("#appearance summary")
+        other.click("#pull-look")
+        other.wait_for_function("prefs.wpMode === 'custom'")
+        self.assertEqual(other.evaluate("dbGet('myWallpaper')"), self.remote["appearance"]["wallpaper"])
+        page.fill("#columns", "7")
+        self.synced()
+        other.reload()
+        expect(other.locator("#columns")).to_have_value("7")
+        page.click("#stop-look")
+        page.fill("#columns", "6")
+        page.click(".close-btn")
+        self.add("Public", "public.example")
+        self.synced()
+        self.assertEqual(self.remote["appearance"]["columns"], 7)
+
+    def test_conditional_github_read(self):
+        page = self.page
+        etag = '"test-5"'
+        page.evaluate("""async etag => {
+            const key = 'My_Startpage:repositoryLists';
+            await dbSet(key, {...await dbGet(key), etag});
+        }""", etag)
+        def unchanged(route):
+            self.assertEqual(route.request.headers.get("if-none-match"), etag)
+            route.fulfill(status=304)
+        page.route(API + "*", unchanged)
+        page.click(".customize-btn")
+        page.click("#metadata-settings summary")
+        with page.expect_response(lambda res: res.status == 304):
+            page.click("#refresh-shortcuts")
+        expect(page.locator("#refresh-status")).to_contain_text("GitHub")
+        expect(page.locator(".shortcut-label")).to_have_count(len(self.remote["mainShortcuts"]))
+
+    def test_new_tab_landing_page(self):
+        manifest = json.loads((ROOT / "extension" / "manifest.json").read_text())
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertFalse(manifest.get("permissions"))
+        target = "https://sivateja997.github.io/My_Startpage/"
+        self.page.route(target, lambda route: route.fulfill(content_type="text/html", body="Opened"))
+        entry = manifest["chrome_url_overrides"]["newtab"]
+        self.page.goto(self.page.url + "extension/" + entry, wait_until="commit")
+        self.page.wait_for_url(target)
+        expect(self.page.locator("body")).to_have_text("Opened")
 
     def test_controls_and_layout(self):
         page = self.page
