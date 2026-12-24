@@ -8,6 +8,18 @@ Drag to reorder. Removed shortcuts have an **Undo** action.
 
 Changes save automatically in this browser, including across tabs and reloads. No account is required for local saves. **Customize → Export data.json** makes a backup before you clear site data or switch browsers.
 
+## Refresh metadata
+
+Every browser can read the public shortcuts and logos from `data.json` on `main` without a token. The page shows cached shortcuts immediately, then checks GitHub on open, every five minutes while visible and when you return after a minute away. A browser without a GitHub snapshot can fall back to the hosted copy. If GitHub is unavailable after a successful check, the browser keeps its saved lists.
+
+In **Customize → Refresh metadata** you can change the schedule to **On open only** or **Manually**. The panel shows when the last check succeeded and which copy it used.
+
+- **Refresh shortcuts** checks GitHub immediately. It never publishes changes. A browser with pending uploads or a conflict must finish syncing first.
+- **Icons & weather** reloads online icons and the current forecast if weather is enabled. Uploaded images and built-in logos stay unchanged.
+- **Reset from GitHub** replaces this browser’s shortcuts and imports the preferences in the file after confirmation. This option is available when GitHub sync is disconnected. Export a backup first if you need to keep local edits.
+
+Browsers without publishing enabled keep local additions and edits. Once a browser has a snapshot, it also remembers local removals and follows GitHub changes to unedited entries. The first refresh after upgrading may restore a previously removed link because older versions did not track the GitHub copy.
+
 ## GitHub sync
 
 In **Customize → GitHub sync**, enter a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) limited to **Sivateja997/My_Startpage** with **Contents → Read and write**. Use a short expiration. The token must allow commits to `main`. No separate service is required.

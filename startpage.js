@@ -257,7 +257,7 @@ function mapWmoWeather(code, isDay) {
 }
 
 let lastForecast;
-async function fetchWeather() {
+async function fetchWeather(force = false) {
     const { name, lat, lon, unit } = weatherPrefs;
     document.getElementById('weather-loc-name').textContent = name;
     document.querySelector('#weather-dropdown button').textContent =
@@ -266,14 +266,14 @@ async function fetchWeather() {
         latitude: lat, longitude: lon, current_weather: true, timezone: 'auto',
         daily: 'temperature_2m_max,temperature_2m_min', temperature_unit: unit
     }).toString();
-    if (!prefs.weatherOn || query === lastForecast) return;
+    if (!prefs.weatherOn || (!force && query === lastForecast)) return;
     lastForecast = query;
     const symbol = document.querySelector('#w-icon use');
     const temp = document.getElementById('w-temp');
     const condition = document.getElementById('w-cond');
     const range = document.getElementById('w-highlow');
     try {
-        const res = await fetch('https://api.open-meteo.com/v1/forecast?' + query, {signal: AbortSignal.timeout(8000)});
+        const res = await fetch('https://api.open-meteo.com/v1/forecast?' + query, {signal: AbortSignal.timeout(8000), cache: force ? 'no-store' : 'default'});
         const {current_weather: current, daily} = await res.json();
         if (query !== lastForecast) return;
         const [key, description] = mapWmoWeather(current.weathercode, current.is_day !== 0);
@@ -433,7 +433,7 @@ function siteURL(value) {
     return null;
 }
 
-function shortcutIcon(site, domain) {
+function shortcutIcon(site, domain, refresh = false) {
     if (typeof site.customImg === 'string' && site.customImg.startsWith('logo:')) return bundledLogo(site.customImg);
     if (!site.customImg && prefs.svgIcons) return icon(ICONS[domain] || 'globe');
     const img = new Image();
@@ -441,16 +441,23 @@ function shortcutIcon(site, domain) {
     img.draggable = false;
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
-    img.onerror = () => img.replaceWith(icon(ICONS[domain] || 'globe'));
-    img.src = /^(data:image\/|https:\/\/)/i.test(site.customImg)
+    const src = /^(data:image\/|https:\/\/)/i.test(site.customImg)
         ? site.customImg
         : 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=64';
+    const fresh = refresh && src.startsWith('https://') && siteURL(src);
+    if (fresh) fresh.searchParams.set('_refresh', Date.now());
+    img.onerror = () => {
+        // Some image hosts reject extra parameters on signed links.
+        if (fresh && img.src === fresh.href) img.src = src;
+        else img.replaceWith(icon(ICONS[domain] || 'globe'));
+    };
+    img.src = fresh ? fresh.href : src;
     return img;
 }
 
-function sortShortcutsAlphabetically() {
-    if (!prefs.manualSort && Array.isArray(mainShortcuts)) {
-        mainShortcuts.sort((a, b) => String(a.name || '').toLowerCase().localeCompare(String(b.name || '').toLowerCase()));
+function sortShortcutsAlphabetically(sites = mainShortcuts) {
+    if (!prefs.manualSort && Array.isArray(sites)) {
+        sites.sort((a, b) => String(a.name || '').toLowerCase().localeCompare(String(b.name || '').toLowerCase()));
     }
 }
 
@@ -505,7 +512,7 @@ const contextMenu = document.getElementById('context-menu');
 let draggedIndex = null;
 let draggedType = null;
 
-function renderList(container, sites, type) {
+function renderList(container, sites, type, refreshIcons) {
     const main = type === 'main';
     const fragment = document.createDocumentFragment();
     sites.forEach((site, index) => {
@@ -527,7 +534,7 @@ function renderList(container, sites, type) {
         link.href = url.href;
         link.title = name;
         link.draggable = false;
-        link.append(shortcutIcon(site, domain));
+        link.append(shortcutIcon(site, domain, refreshIcons));
         const action = document.createElement('button');
         if (main) {
             item.dataset.name = name.toLowerCase();
@@ -556,9 +563,9 @@ function renderList(container, sites, type) {
     container.replaceChildren(fragment);
 }
 
-function renderGrids() {
-    renderList(document.getElementById('shortcut-grid'), mainShortcuts, 'main');
-    renderList(document.getElementById('left-sidebar'), sbShortcuts, 'sidebar');
+function renderGrids(refreshIcons = false) {
+    renderList(document.getElementById('shortcut-grid'), mainShortcuts, 'main', refreshIcons);
+    renderList(document.getElementById('left-sidebar'), sbShortcuts, 'sidebar', refreshIcons);
 }
 
 // --- 6. UI CONTROLS & SETTINGS ---
@@ -1033,24 +1040,36 @@ async function saveNewSite() {
     else showToast('Saved in this browser');
 }
 
-// --- 9. FIRST VISIT, BACKUPS AND RESTORE ---
-// Hosted data.json is a starting point. Existing browser data (including
-// empty lists) wins, even if a Pages deployment is stale.
-async function loadFromGitHubJSON(forceReload = false) {
-    if (githubSync.enabled) return;
-    if (!forceReload && (localMain || localSb || shortcutRevision)) return;
-    if (forceReload && !confirm('Replace local shortcuts and preferences with the hosted data.json?')) return;
-    const revision = shortcutRevision;
-    try {
-        const res = await fetch('./data.json', { cache: 'no-cache' });
-        if (!res.ok) throw new Error('Could not load data.json');
-        const data = await res.json();
-        if (revision !== shortcutRevision || githubSync.enabled) return;
-        if (!Array.isArray(data.mainShortcuts) || !Array.isArray(data.sbShortcuts)) {
-            throw new Error('Invalid shortcuts in data.json');
+// --- 9. READ-ONLY REFRESH, BACKUPS AND RESTORE ---
+// Use the previous GitHub lists to distinguish personal edits from cached
+// records. URLs identify shortcuts. Keep local changes on a collision.
+function mergeShortcuts(local, previous, incoming, defaults) {
+    const id = site => siteURL(site?.url)?.href;
+    const byURL = sites => new Map(sites.map(site => [id(site), site]));
+    // Older browsers have no snapshot. Defaults help identify unchanged
+    // entries, but absence from that cache does not prove a local deletion.
+    const base = byURL(previous || defaults);
+    const remote = byURL(incoming);
+    const localURLs = new Set(local.map(id));
+    const result = [];
+    for (const site of local) {
+        const key = id(site);
+        const original = base.get(key);
+        if (!original || site.name !== original.name || (site.customImg || '') !== (original.customImg || '')) {
+            result.push(site);
+        } else if (remote.has(key)) {
+            result.push(remote.get(key));
         }
-        mainShortcuts = data.mainShortcuts;
-        sbShortcuts = data.sbShortcuts;
+    }
+    for (const site of incoming) {
+        const key = id(site);
+        if (!localURLs.has(key) && (!previous || !base.has(key))) result.push(site);
+    }
+    return result;
+}
+
+async function applyShortcutData(data, previous, replace, loadSettings) {
+    if (loadSettings) {
         if (data.prefs) {
             prefs = { ...prefs, ...data.prefs };
             savePreferences();
@@ -1064,13 +1083,25 @@ async function loadFromGitHubJSON(forceReload = false) {
         syncToggles();
         fetchWeather();
         updateUI();
-        sortShortcutsAlphabetically();
-        renderGrids();
-        if (await persistShortcuts(false) && forceReload) showToast('Reloaded hosted data.json');
-    } catch {
-        if (forceReload) showToast('Could not load data.json. Check the file and connection.');
     }
+    const main = replace ? data.mainShortcuts : mergeShortcuts(
+        mainShortcuts, previous?.mainShortcuts, data.mainShortcuts, DEFAULT_MAIN_SHORTCUTS);
+    const sidebar = replace ? data.sbShortcuts : mergeShortcuts(
+        sbShortcuts, previous?.sbShortcuts, data.sbShortcuts, DEFAULT_SB_SHORTCUTS);
+    sortShortcutsAlphabetically(main);
+    if (!replace && JSON.stringify(main) === JSON.stringify(mainShortcuts) &&
+        JSON.stringify(sidebar) === JSON.stringify(sbShortcuts)) return;
+    mainShortcuts = main;
+    sbShortcuts = sidebar;
+    renderGrids();
+    if (!await persistShortcuts(false)) throw new Error('Could not save the refreshed shortcuts.');
 }
+
+document.getElementById('refresh-visuals').onclick = () => {
+    renderGrids(true);
+    fetchWeather(true);
+    showToast(prefs.weatherOn ? 'Refreshing icons and weather…' : 'Refreshing icons…');
+};
 
 async function exportData() {
     const data = {
@@ -1171,6 +1202,5 @@ updateUI();
         sortShortcutsAlphabetically();
         renderGrids();
     }
-    await loadFromGitHubJSON();
-    githubSync.start();
+    githubSync.start(!localMain && !localSb && !shortcutRevision);
 })();

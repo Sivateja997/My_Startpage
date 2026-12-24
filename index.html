@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Startpage</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=6">
     <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/blue-hour.webp" as="image">
-    <script defer src="github-sync.js"></script>
-    <script defer src="startpage.js"></script>
+    <script defer src="github-sync.js?v=6"></script>
+    <script defer src="startpage.js?v=6"></script>
 </head>
 <body>
     <div class="bg-layer" id="bg-layer"></div>
@@ -79,6 +79,22 @@
             <button type="button" class="close-btn" aria-label="Close settings" onclick="toggleMenu(event)">✕</button>
         </div>
 
+        <details id="metadata-settings">
+            <summary><svg aria-hidden="true"><use href="#i-refresh"/></svg> Refresh metadata</summary>
+            <p>Get the latest shortcuts and logos from GitHub. No token needed to read them.</p>
+            <label for="refresh-frequency">Check for changes</label>
+            <select id="refresh-frequency" class="panel-select">
+                <option value="auto">On open and every 5 minutes</option>
+                <option value="open">On open only</option>
+                <option value="manual">Manually</option>
+            </select>
+            <div class="refresh-actions">
+                <button type="button" class="btn-save" id="refresh-shortcuts">Refresh shortcuts</button>
+                <button type="button" class="btn-cancel" id="refresh-visuals">Icons &amp; weather</button>
+            </div>
+            <p id="refresh-status" role="status"></p>
+            <button type="button" id="reload-defaults">Reset from GitHub…</button>
+        </details>
         <details id="github-settings">
             <summary><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub sync <span id="sync-summary">This browser</span></summary>
             <p>Shortcuts save automatically in this browser. Enabling sync publishes names, full addresses and shortcut images to the public repository, including its history.</p>
@@ -185,7 +201,6 @@
         <div class="backup-actions">
             <button class="btn-cancel" onclick="exportData()">Export data.json</button>
             <button class="btn-cancel" onclick="document.getElementById('import-file').click()">Import</button>
-            <button class="btn-cancel" id="reload-defaults" onclick="loadFromGitHubJSON(true)">Reload data.json</button>
             <input type="file" id="import-file" hidden accept=".json" onchange="importData(event)">
         </div>
     </aside>
@@ -270,6 +285,9 @@
         <symbol id="i-whatsapp" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></symbol>
         <symbol id="i-youtube" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
         <symbol id="i-youtubemusic" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L15.816 12l-6.132 3.54z"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 0 0-14-4L3 10m0-6v6h6M4 13a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>
+        </symbol>
         <symbol id="i-google" viewBox="0 0 24 24" fill="currentColor"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" />
   <path d="M12 2v2" />

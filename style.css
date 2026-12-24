@@ -249,6 +249,13 @@ input { accent-color: var(--accent); }
 .btn-save:hover, .toast-undo-btn:hover { color: #152536; background: #ffe5d5; }
 .toast-container { position: fixed; z-index: 50; bottom: 22px; width: max-content; max-width: 94vw; left: 50%; transform: translateX(-50%); }
 .toast { display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: var(--panel); border-radius: 6px; box-shadow: 0 4px 22px #0006; }
+#metadata-settings { border-top: 1px solid var(--line); }
+#metadata-settings summary::after { margin-left: auto; }
+#metadata-settings p { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+#metadata-settings label { display: block; margin-bottom: 6px; font-size: 13px; }
+.refresh-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+.refresh-actions button { flex: 1 1 auto; padding-inline: 9px; }
+#reload-defaults { color: var(--accent); font-size: 13px; padding-bottom: 16px; }
 #github-settings { margin-bottom: 20px; border-block: 1px solid var(--line); }
 summary { cursor: pointer; display: flex; align-items: center; padding-block: 16px; gap: 9px; }
 summary::after { content: '+'; }
