@@ -31,7 +31,7 @@
     {
       "name": "Amazon",
       "url": "https://www.amazon.com",
-      "customImg": ""
+      "customImg": "logo:color:amazon"
     },
     {
       "name": "Apple TV",
